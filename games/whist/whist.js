@@ -201,8 +201,8 @@ function getActions(player) {
   if (highest?.kind === 'ask' && highest.partner == null && highest.bidder !== player) {
     actions.push({ kind: 'join', label: `Join ${playerName(highest.bidder)} (8 together)`, level: highest.level });
   }
-  if (highest?.kind === 'misery' && currentLevel === 5 && !highest.players.includes(player) && lastLevel[player] < 3) {
-    actions.push({ kind: 'joinMisery', label: 'Join Misery', level: 3 });
+  if (highest?.kind === 'misery' && currentLevel === 5 && !highest.players.includes(player) && lastLevel[player] < 5) {
+    actions.push({ kind: 'joinMisery', label: 'Join Misery', level: 5 });
   }
   if (highest?.kind === 'openMisery' && currentLevel === 9 && !highest.players.includes(player) && lastLevel[player] < 9) {
     actions.push({ kind: 'joinOpenMisery', label: 'Join Open Misery', level: 9 });
