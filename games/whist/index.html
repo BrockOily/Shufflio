@@ -1,3 +1,42 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whist · Shufflio</title><link rel="stylesheet" href="../../shared/ui/theme.css"><link rel="stylesheet" href="../../shared/cards/cards.css"><link rel="stylesheet" href="whist.css"></head>
-<body><canvas id="background"></canvas><header class="app-header"><h1 class="app-title gold-text">Whist</h1><div id="score" class="hud"></div><nav><button id="new">New hand</button><a class="button" href="../../index.html">All games</a></nav></header><main><p id="status">Whist: you and your partner against North–South. Follow suit; trump wins.</p><div id="table"></div><div id="hand"></div></main><script type="module" src="whist.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Whist · Shufflio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../shared/ui/theme.css">
+  <link rel="stylesheet" href="../../shared/cards/cards.css">
+  <link rel="stylesheet" href="whist.css">
+</head>
+<body class="home-open">
+  <canvas id="background" aria-hidden="true"></canvas>
+  <header class="app-header">
+    <h1 class="app-title gold-text">Whist</h1>
+    <div class="hud" id="score" aria-live="polite"></div>
+    <nav><button id="menu-button">Menu</button><button id="next-hand" hidden>Next hand</button></nav>
+  </header>
+  <main class="stage">
+    <section id="table" aria-label="Whist table">
+      <div class="seat north" id="seat-2"></div>
+      <div class="seat west" id="seat-1"></div>
+      <div class="trick" id="trick" aria-live="polite"></div>
+      <div class="seat east" id="seat-3"></div>
+      <div class="seat south" id="seat-0"></div>
+    </section>
+    <p id="status" class="status"></p>
+    <div id="hand" aria-label="Your hand"></div>
+  </main>
+  <section id="home" class="home-screen" aria-modal="true" role="dialog">
+    <div class="home-suits">♠♥♦♣</div>
+    <h1 class="gold-text" id="home-title">Whist</h1>
+    <div class="home-rule"></div>
+    <p class="home-tagline" id="home-tagline">Classic partnership Whist</p>
+    <div class="home-menu" id="home-menu"></div>
+  </section>
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="whist.js"></script>
+</body>
+</html>
