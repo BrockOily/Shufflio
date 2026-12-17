@@ -24,6 +24,10 @@ function readSave() {
     if (played.length !== 52 - won * 4 - (saved.trick?.length || 0) ||
       new Set(played).size !== played.length ||
       !played.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
+    if (saved.troelRevealed === undefined) {
+      const lead = saved.contract?.leadCard;
+      saved.troelRevealed = Number.isInteger(lead) && !saved.hands[saved.contract.partner]?.includes(lead);
+    }
     return saved;
   } catch { return null; }
 }
@@ -511,7 +515,7 @@ function renderTrump() {
   if (game.contract?.trump === null && game.contract) caption.textContent = `No trump · turned card ${cardName(game.trumpCard ?? 0)}`;
   else if ((game.contract?.kind === 'troel' || game.contract?.kind === 'troela') && !game.troelRevealed) caption.textContent = `${game.contract.kind === 'troela' ? 'Troela' : 'Troel'} · partner reveals trump with the called card`;
   else if (game.contract?.trump != null) caption.textContent = `${contractLabel(game.contract)} · Trump ${SUITS[game.contract.trump]}`;
-  else if (game.troelCall) caption.textContent = `Turned ${cardName(game.trumpCard ?? 0)} · ${game.troelCall.kind === 'troela' ? 'Troela hearts' : `Troel trump ${SUITS[game.troelCall.trump]}`}`;
+  else if (game.troelCall) caption.textContent = game.troelCall.kind === 'troela' ? `Turned ${cardName(game.trumpCard ?? 0)} · Troela · hearts` : `Turned ${cardName(game.trumpCard ?? 0)} · Troel declared · trump revealed on the called ace`;
   else caption.textContent = `Trump card · ${cardName(game.trumpCard ?? 0)}`;
   zone.append(c, caption);
 }
