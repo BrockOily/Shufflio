@@ -201,7 +201,7 @@ function getActions(player) {
     actions.push({ kind: 'joinOpenMisery', label: 'Join Open Misery', level: 9 });
   }
   if (currentLevel < 5 && lastLevel[player] < 5) actions.push({ kind: 'misery', label: 'Misery (take no tricks)', level: 5 });
-  if (currentLevel < 8) for (const [level, target] of [[4,9],[5,10],[6,11],[7,12]]) {
+  if (currentLevel < 8) for (const [level, target] of [[3,9],[4,10],[6,11],[7,12]]) {
     if (level > lastLevel[player]) for (const suit of SUIT_ORDER) add(`abondance${target}`, `Abondance ${target} ${SUITS[suit]}`, level, suit);
   }
   if (currentLevel < 9 && lastLevel[player] < 9) actions.push({ kind: 'openMisery', label: 'Open Misery', level: 9 });
@@ -237,7 +237,7 @@ function chooseBotBid(player) {
     if (lowHandScore(hand) < 1.05) return actions.find((a) => a.kind === (high.kind === 'misery' ? 'joinMisery' : 'joinOpenMisery'))?.kind || 'pass';
   }
   const candidates = actions.filter((a) => a.kind.startsWith('abondance')).sort((a,b) => b.level-a.level);
-  const abundance = candidates.find((a) => estimateTricks(hand, a.suit) >= (a.level === 4 ? 8.6 : a.level === 5 ? 9.5 : a.level === 6 ? 10.2 : 11.1));
+  const abundance = candidates.find((a) => estimateTricks(hand, a.suit) >= (a.level === 3 ? 8.6 : a.level === 4 ? 9.5 : a.level === 6 ? 10.2 : 11.1));
   if (abundance) return { ...abundance, player };
   const misery = actions.find((a) => a.kind === 'misery');
   if (misery && lowHandScore(hand) <= 0.7) return { ...misery, player };
