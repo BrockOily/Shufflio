@@ -5,7 +5,6 @@ import { startBackground } from '../../shared/fx/background.js';
 
 const SAVE_KEY = 'shufflio.whist.v1';
 const TARGET = 7;
-const TEAM_NAMES = ['You + North', 'West + East'];
 const PLAYER_NAMES = ['You · South', 'West · Bot', 'North · Partner Bot', 'East · Bot'];
 const $ = (selector) => document.querySelector(selector);
 let game = readSave();
@@ -180,7 +179,7 @@ function resolveTrick() {
   if (game.phase === 'matchEnd') showMenu();
 }
 function render() {
-  $('#score').innerHTML = `<span><strong>You + North</strong> ${game.match[0]}</span><span class="score-separator">·</span><span><strong>West + East</strong> ${game.match[1]}</span><span class="muted">First to ${TARGET} · Hand ${Math.max(1, game.handNumber)}</span><span class="muted">Trump ${SUITS[game.trump]}</span>`;
+  $('#score').innerHTML = `<span><strong>You + North</strong> ${game.match[0]}</span><span class="score-separator">·</span><span><strong>West + East</strong> ${game.match[1]}</span><span class="muted">Hand tricks ${game.tricks[0]}–${game.tricks[1]}</span><span class="muted">First to ${TARGET} · Hand ${Math.max(1, game.handNumber)}</span><span class="muted">Trump ${SUITS[game.trump]}</span>`;
   for (let p = 0; p < 4; p++) {
     const seat = $(`#seat-${p}`);
     const turnLabel = game.phase === 'play' && game.turn === p ? '<span class="turn-mark"> · Playing</span>' : '';
