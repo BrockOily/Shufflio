@@ -476,7 +476,6 @@ function scoreHand() {
   else if (c.kind === 'solo') { made = tricks === 13; unit = 25; }
   else if (c.kind === 'soloSlim') { made = tricks === 13; unit = 30; }
   else return;
-  if (!made) unit += Math.max(0, target - tricks);
   const before = [...game.scores];
   if (isPartnered(c)) {
     const side = players;
