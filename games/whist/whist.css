@@ -1,1 +1,42 @@
-main{position:relative;z-index:1;max-width:900px;margin:12px auto;width:96vw;text-align:center}#table{min-height:220px;display:grid;grid-template-columns:repeat(4,1fr);align-items:center;gap:8px}.seat{padding:10px;border:1px solid var(--gold-1);border-radius:8px;min-height:110px}.play{font-size:52px;color:var(--gold-3)}#hand{display:flex;justify-content:center;flex-wrap:wrap;margin:15px auto;max-width:800px}.card{position:relative!important;transform:none!important;width:clamp(38px,7vw,72px);height:clamp(54px,10vw,101px);cursor:pointer;margin-left:-8px}.card:hover{transform:translateY(-10px)!important}#status{color:var(--gold-3)}
+/* Whist table and controls, using the shared black-and-gold card design. */
+.app-header { flex: 0 0 auto; }
+#score { flex-wrap: wrap; justify-content: center; gap: 5px 16px; }
+#score strong { color: var(--gold-3); }
+#score .score-separator { color: var(--gold-2); }
+.stage { display:flex; flex-direction:column; min-height:0; padding: 8px 12px 12px; }
+#table {
+  position:relative; flex:1; min-height:260px; max-height:510px; width:min(820px,100%); margin:0 auto;
+  display:grid; grid-template-columns:1fr 1.1fr 1fr; grid-template-rows:1fr 1.15fr 1fr;
+  grid-template-areas:". north ." "west trick east" ". south ."; align-items:center; justify-items:center;
+  border:1px solid #c9a24a77; border-radius:30%; background:radial-gradient(ellipse,#163326,#0b211a 68%,#101013);
+  box-shadow:inset 0 0 0 6px #0b0b0d,inset 0 0 0 7px #c9a24a44,0 12px 45px #0009;
+}
+.seat { z-index:1; text-align:center; min-width:0; color:#cfc6ad; }
+.seat strong { color:var(--gold-3); font:600 16px var(--serif); }
+.seat .team { color:#8f886f; font-size:11px; }
+.seat .backs { display:flex; justify-content:center; min-height:47px; margin-top:5px; }
+.back-card { width:20px; height:36px; margin-left:-12px; border:1px solid var(--gold-2); border-radius:4px; background:repeating-linear-gradient(45deg,#c9a24a33 0 1px,transparent 1px 5px),#15130d; box-shadow:inset 0 0 0 2px #0b0b0d,inset 0 0 0 3px #c9a24a77; }
+.back-card:first-child { margin-left:0; }
+.north{grid-area:north}.west{grid-area:west}.east{grid-area:east}.south{grid-area:south}
+.trick { grid-area:trick; width:100%;height:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;align-items:center;justify-items:center; }
+.played { position:relative; width:clamp(43px,8vw,68px); height:clamp(62px,11vw,96px); }
+.played .card { position:relative; transform:none; width:100%;height:100%;font-size:clamp(11px,2.1vw,17px); }
+.play-label { position:absolute;z-index:3;top:-18px;left:50%;transform:translateX(-50%);white-space:nowrap;color:var(--gold-3);font-size:11px; }
+.status { min-height:20px;margin:6px auto 0;text-align:center;color:#cfc6ad; }
+#hand { display:flex;align-items:flex-end;justify-content:center;flex-wrap:nowrap;overflow-x:auto;min-height:clamp(102px,19vh,145px);width:min(900px,100%);margin:2px auto 0;padding:12px 10px 8px; }
+#hand .card { position:relative;flex:0 0 clamp(42px,8.2vw,72px);width:clamp(42px,8.2vw,72px);height:clamp(60px,11.5vw,101px);font-size:clamp(11px,2.2vw,18px);margin-left:clamp(-18px,-1.7vw,-8px);cursor:pointer;transition:transform .18s,filter .18s; }
+#hand .card:first-child{margin-left:0}
+#hand .card:hover,#hand .card:focus-visible { transform:translateY(-10px)!important;z-index:3!important; }
+#hand .card.illegal { filter:grayscale(.8) brightness(.6);opacity:.48;cursor:not-allowed; }
+.home-menu .button { padding:11px;font-size:15px;text-align:center; }
+.rules-copy { max-width:440px;margin:0 auto 10px;color:#cfc6ad;text-align:left;line-height:1.55; }
+.rules-copy h2 {margin-top:12px}
+#home[hidden] {display:none}
+.home-screen {z-index:1500}
+.home-open .app-header,.home-open .stage{visibility:hidden}
+@media(max-width:560px) {
+  .app-header {gap:5px;padding:7px}.app-title{font-size:21px}
+  #table{border-radius:24%;min-height:250px;grid-template-columns:.9fr 1.1fr .9fr}
+  .seat strong{font-size:14px}.back-card{width:15px;height:29px;margin-left:-10px}
+  .stage{padding:7px}
+}
