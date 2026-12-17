@@ -19,6 +19,7 @@
     <nav><button id="menu-button">Menu</button><button id="next-hand" hidden>Next hand</button></nav>
   </header>
   <main class="stage">
+    <section id="turn-panel" aria-live="polite"><div id="trump-reveal"></div><p id="status" class="status"></p><div id="auction"></div></section>
     <section id="table" aria-label="Whist table">
       <div class="seat north" id="seat-2"></div>
       <div class="seat west" id="seat-1"></div>
@@ -26,7 +27,6 @@
       <div class="seat east" id="seat-3"></div>
       <div class="seat south" id="seat-0"></div>
     </section>
-    <p id="status" class="status"></p>
     <div id="hand" aria-label="Your hand"></div>
   </main>
   <section id="home" class="home-screen" aria-modal="true" role="dialog">
