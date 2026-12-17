@@ -101,7 +101,7 @@ function findTroel() {
   const outsideHearts = Array.from({ length: 13 }, (_, r) => 13 + r).filter((id) => !hearts.includes(id));
   leadCard = outsideHearts.sort((a, b) => rank(b) - rank(a))[0];
   partner = game.hands.findIndex((hand) => hand.includes(leadCard));
-  return { kind: 'troela', bidder: caller, partner, players: [caller, partner], level: CONTRACT_LEVEL.troela, target: 8, trump: 1, leadCard };
+  return { kind: 'troela', bidder: caller, partner, players: [caller, partner], level: CONTRACT_LEVEL.troela, target: 9, trump: 1, leadCard };
 }
 function nextHand() {
   if (game.phase !== 'handEnd') return;
@@ -125,9 +125,9 @@ function renderMenu(rules = false) {
     menu.innerHTML = `<div class="rules-copy">
       <h2>Deal and trump</h2><p>Four players receive 13 cards. The dealer gives packets of 4, 4, and 5. The final card dealt to the dealer is turned up as trump. The next dealer cuts the pack instead of reshuffling.</p>
       <h2>Auction</h2><p>Clockwise from the dealer's left, players may pass, ask for a partner in the turned suit, join an ask, or overcall with a higher contract. An ask needs 8 tricks together. If no one joins, the asker may go alone for 5 or pass the deal. A player with three or four aces must announce Troel/Troela before bidding.</p>
-      <h2>Contracts</h2><p>Solo 5; Misery (no tricks, no trump); Abondance 9, 10, 11 or 12 in a chosen trump; Troel/Troela (8 together); Open Misery; Solo (all 13 in a chosen trump); Solo Slim (all 13 in turned trump). Open Misery players expose their hands after trick one.</p>
+      <h2>Contracts</h2><p>Solo 5; Misery (no tricks, no trump); Abondance 9, 10, 11 or 12 in a chosen trump; Troel (8 together) / Troela (9 together); Open Misery; Solo (all 13 in a chosen trump); Solo Slim (all 13 in turned trump). Open Misery players expose their hands after trick one.</p>
       <h2>Trick play</h2><p>Follow suit when possible. If void, you may trump or discard. Highest trump wins; otherwise the highest card of the led suit wins. Players who bid Misery on the table expose their hands after trick one.</p>
-      <h2>Point schedule</h2><div class="score-rules"><div><b>Ask + join, 8</b><span>2 each, +1 each per extra trick; 14 for all 13</span></div><div><b>Solo 5</b><span>2 per opponent, +1 per extra; 60 for all 13</span></div><div><b>Abondance 9 / 10 / 11 / 12</b><span>15 / 18 / 24 / 27 total</span></div><div><b>Misery / open Misery</b><span>21 / 42 total</span></div><div><b>Troel / Troela, 8</b><span>4 each, +2 per extra; all 13: 28 / 24</span></div><div><b>Solo / Solo Slim</b><span>75 / 90 total</span></div></div><p>Successful contract points are added; failed contracts subtract the corresponding value. The point transfers keep the four-player table at zero-sum.</p>
+      <h2>Point schedule</h2><div class="score-rules"><div><b>Ask + join, 8</b><span>2 each, +1 each per extra trick; 14 for all 13</span></div><div><b>Solo 5</b><span>2 per opponent, +1 per extra; 60 for all 13</span></div><div><b>Abondance 9 / 10 / 11 / 12</b><span>15 / 18 / 24 / 27 total</span></div><div><b>Misery / open Misery</b><span>21 / 42 total</span></div><div><b>Troel 8 / Troela 9</b><span>4 each, +2 per extra; all 13: 28 / 24</span></div><div><b>Solo / Solo Slim</b><span>75 / 90 total</span></div></div><p>Successful contract points are added; failed contracts subtract the corresponding value. The point transfers keep the four-player table at zero-sum.</p>
       <p class="muted">Card rank: A, K, Q, J, 10 down to 2.</p></div><button data-action="back">Back</button>`;
     return;
   }
@@ -470,7 +470,7 @@ function scoreHand() {
   let made, unit;
   if (c.kind === 'ask') { made = tricks >= 8; unit = 2 + Math.max(0, tricks - 8); if (tricks === 13) unit = 7; }
   else if (c.kind === 'troel') { made = tricks >= 8; unit = 4 + Math.max(0, tricks - 8) * 2; }
-  else if (c.kind === 'troela') { made = tricks >= 8; unit = tricks === 13 ? 12 : 4 + Math.max(0, tricks - 8) * 2; }
+  else if (c.kind === 'troela') { made = tricks >= 9; unit = 4 + Math.max(0, tricks - 9) * 2; }
   else if (c.kind === 'solo5') { made = tricks >= 5; unit = 2 + Math.max(0, tricks - 5); if (tricks === 13) unit = 20; }
   else if (c.kind.startsWith('abondance')) { made = tricks >= target; unit = ({9:5,10:6,11:8,12:9})[target]; }
   else if (c.kind === 'solo') { made = tricks === 13; unit = 25; }
