@@ -498,10 +498,14 @@ function completeHand() {
 function renderTrump() {
   const zone = $('#trump-reveal');
   zone.replaceChildren();
-  const c = createCardElement(game.trumpCard ?? 0); c.classList.add('face-up');
-  c.setAttribute('aria-label', `Trump card ${cardName(game.trumpCard ?? 0)}`);
+  const c = createCardElement(game.trumpCard ?? 0);
+  c.classList.add('face-up');
+  c.setAttribute('aria-label', `Turned card ${cardName(game.trumpCard ?? 0)}`);
   const caption = document.createElement('span');
-  caption.textContent = game.trump === null ? 'No trump' : `Trump card · ${cardName(game.trumpCard ?? 0)}`;
+  if (game.contract?.trump === null && game.contract) caption.textContent = `No trump · turned card ${cardName(game.trumpCard ?? 0)}`;
+  else if (game.contract?.trump != null) caption.textContent = `${contractLabel(game.contract)} · Trump ${SUITS[game.contract.trump]}`;
+  else if (game.troelCall) caption.textContent = `Turned ${cardName(game.trumpCard ?? 0)} · ${game.troelCall.kind === 'troela' ? 'Troela hearts' : `Troel trump ${SUITS[game.troelCall.trump]}`}`;
+  else caption.textContent = `Trump card · ${cardName(game.trumpCard ?? 0)}`;
   zone.append(c, caption);
 }
 function renderAuction() {
