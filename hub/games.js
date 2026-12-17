@@ -10,4 +10,5 @@ export const GAMES = [
     path: 'games/solitaire/index.html',
     suits: '♠♥',
   },
+  { id: 'whist', title: 'Whist', description: 'Classic partnership Whist against three bot players.', path: 'games/whist/index.html', suits: '♠♣' },
 ];
