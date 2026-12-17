@@ -43,7 +43,7 @@ function makeEmptyMatch() {
     scores: [0, 0, 0, 0], dealer: randomSeed() % 4, handNumber: 0, phase: 'menu',
     hands: [[], [], [], []], deckOrder: null, trump: null, trumpCard: null,
     tricks: [0, 0, 0, 0], trick: [], lastTrick: null, contract: null, troelCall: null, troelRevealed: false,
-    auction: null, seed: randomSeed(), handPoints: null,
+    auction: null, exchange: null, seed: randomSeed(), handPoints: null,
   };
 }
 function newMatch() {
@@ -149,6 +149,8 @@ $('#home-menu').addEventListener('click', (event) => {
     if (game.phase === 'announce') render();
     else if (game.phase === 'redeal') dealHand();
     else if (game.phase === 'askDecision') askDecision();
+    else if (game.phase === 'exchange') runExchange();
+    else if (game.phase === 'exchangeResponse') render();
     else if (game.phase === 'bidding') runAuction();
     else if (game.trick?.length === 4) { locked = false; clearTimers(); resolveTrick(); }
     else { render(); scheduleBot(); }
@@ -374,14 +376,87 @@ function finishAuction() {
     leader = c.partner;
   }
   game.turn = leader;
-  game.phase = 'play';
   game.trick = [];
   game.lastTrick = null;
   game.troelCall = null;
+  if (c.kind === 'misery' && c.players.includes(game.dealer)) {
+    game.exchange = { used: [], message: '' };
+    game.phase = 'exchange';
+    persist(); render();
+    if (game.dealer !== 0) runExchange();
+    return;
+  }
+  game.exchange = null;
+  game.phase = 'play';
   persist(); render();
   if (game.turn !== 0) scheduleBot();
 }
 function showMenuToggle() { $('#home').hidden ? showMenu() : hideMenu(); }
+function finishExchange() {
+  game.exchange = null;
+  game.phase = 'play';
+  persist(); render();
+  if (game.turn !== 0) scheduleBot();
+}
+function requestExchangeCard(id) {
+  if (game.phase !== 'exchange' || !Number.isInteger(id) || game.exchange.used.includes(id)) return;
+  const holder = game.hands.findIndex((hand, p) => p !== game.dealer && hand.includes(id));
+  if (holder < 0) {
+    game.exchange.used.push(id);
+    game.exchange.message = `No one has ${cardName(id)}. Ask for another card, or keep the turned card.`;
+    persist(); render(); runExchange(); return;
+  }
+  const canRefuse = game.contract.players.includes(holder);
+  if (canRefuse && holder === 0) {
+    game.exchange.requestedCard = id;
+    game.exchange.holder = holder;
+    game.phase = 'exchangeResponse';
+    persist(); render(); return;
+  }
+  if (canRefuse && rank(game.trumpCard) >= 11) {
+    game.exchange.used.push(id);
+    game.exchange.message = `${playerName(holder)} refuses ${cardName(id)}. Ask for another card, or keep the turned card.`;
+    persist(); render(); runExchange(); return;
+  }
+  swapExchangeCard(holder, id);
+}
+function respondToExchange(choice) {
+  if (game.phase !== 'exchangeResponse') return;
+  const { holder, requestedCard } = game.exchange;
+  if (choice === 'refuse') {
+    game.exchange.used.push(requestedCard);
+    game.exchange.message = `You refused ${cardName(requestedCard)}. The dealer may ask for another card or keep the turned card.`;
+    game.phase = 'exchange';
+    persist(); render(); runExchange();
+  } else swapExchangeCard(holder, requestedCard);
+}
+function swapExchangeCard(holder, id) {
+  const dealerHand = game.hands[game.dealer];
+  const holderHand = game.hands[holder];
+  const upcardIndex = dealerHand.indexOf(game.trumpCard);
+  const requestedIndex = holderHand.indexOf(id);
+  if (upcardIndex < 0 || requestedIndex < 0) {
+    game.exchange.used.push(id);
+    game.exchange.message = `That card cannot be exchanged. Ask for another card or keep the turned card.`;
+    game.phase = 'exchange'; persist(); render(); runExchange(); return;
+  }
+  dealerHand[upcardIndex] = id;
+  holderHand[requestedIndex] = game.trumpCard;
+  [dealerHand, holderHand].forEach((hand) => hand.sort((a,b) => suitOf(a)-suitOf(b) || rank(b)-rank(a)));
+  game.exchange.message = `Exchanged the turned card for ${cardName(id)}.`;
+  finishExchange();
+}
+function runExchange() {
+  clearTimeout(botTimer);
+  if (game.phase !== 'exchange' || game.dealer === 0) { render(); return; }
+  botTimer = setTimeout(() => {
+    const candidates = game.hands.flatMap((hand,p) => p === game.dealer ? [] : hand.map((id) => ({ id, p })))
+      .filter(({id}) => !game.exchange.used.includes(id))
+      .sort((a,b) => rank(a.id)-rank(b.id));
+    if (!candidates.length) return finishExchange();
+    requestExchangeCard(candidates[0].id);
+  }, 700);
+}
 function legalCards(player) {
   const hand = game.hands[player] || [];
   if (!game.trick.length) {
@@ -530,6 +605,34 @@ function renderAuction() {
     button.textContent = game.troelCall?.bidder === 0 ? 'Declare Troel and start bidding' : 'Start bidding';
     panel.append(button); return;
   }
+  if (game.phase === 'exchange') {
+    const panelText = document.createElement('p');
+    panelText.textContent = game.exchange?.message || 'You are the dealer and you are playing Misery. You may exchange the turned card for a card you request.';
+    panel.append(panelText);
+    if (game.dealer === 0) {
+      const grid = document.createElement('div'); grid.className = 'exchange-grid';
+      for (let id = 0; id < 52; id++) {
+        if (game.hands[0].includes(id) || game.exchange?.used.includes(id)) continue;
+        const b = document.createElement('button'); b.dataset.auction = 'exchange-card'; b.dataset.card = String(id);
+        b.textContent = cardName(id); b.title = `Ask for ${cardName(id)}`; grid.append(b);
+      }
+      panel.append(grid);
+      const keep = document.createElement('button'); keep.dataset.auction = 'exchange-skip'; keep.textContent = 'Keep the turned card'; panel.append(keep);
+    } else {
+      const wait = document.createElement('p'); wait.className = 'muted'; wait.textContent = 'The dealer is deciding whether to exchange the turned card…'; panel.append(wait);
+    }
+    return;
+  }
+  if (game.phase === 'exchangeResponse') {
+    const card = game.exchange.requestedCard;
+    const message = document.createElement('p');
+    message.textContent = `The dealer asks for ${cardName(card)}. You may refuse because you are also playing Misery.`;
+    panel.append(message);
+    const give = document.createElement('button'); give.dataset.auction = 'exchange-choice'; give.dataset.choice = 'give'; give.textContent = 'Give card';
+    const refuse = document.createElement('button'); refuse.dataset.auction = 'exchange-choice'; refuse.dataset.choice = 'refuse'; refuse.textContent = 'Refuse';
+    panel.append(give, refuse);
+    return;
+  }
   if (game.phase === 'askDecision') {
     const asker = game.auction.highest.bidder;
     const text = document.createElement('p');
@@ -616,6 +719,8 @@ function render() {
   const status=$('#status');
   if (game.phase==='announce') status.textContent=game.troelCall? `${playerName(game.troelCall.bidder)} must announce ${game.troelCall.kind==='troela'?'Troela':'Troel'}.`:'All cards are dealt; inspect your hand and the turned trump card.';
   else if (game.phase==='bidding') status.textContent=game.auction.turn===0?'Your bid. Choose a contract or pass.':`${playerName(game.auction.turn)} is bidding.`;
+  else if (game.phase==='exchange') status.textContent='The dealer may exchange the turned card before a dealer Misery.';
+  else if (game.phase==='exchangeResponse') status.textContent='Choose whether to give the requested card.';
   else if (game.phase==='askDecision') status.textContent=`${playerName(game.auction.highest.bidder)} has no partner; choose Solo 5 or pass the deal.`;
   else if (game.phase==='play') status.textContent=game.turn===0?(game.trick.length?'Your turn. Follow suit when possible.':'Your lead.'):`${playerName(game.turn)} is playing…`;
   else if (game.phase==='handEnd') status.textContent=`Hand complete · ${contractLabel(game.contract)}. ${describeHandScore()}`;
