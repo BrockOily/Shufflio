@@ -38,7 +38,7 @@ function makeEmptyMatch() {
   return {
     scores: [0, 0, 0, 0], dealer: randomSeed() % 4, handNumber: 0, phase: 'menu',
     hands: [[], [], [], []], deckOrder: null, trump: null, trumpCard: null,
-    tricks: [0, 0, 0, 0], trick: [], lastTrick: null, contract: null, troelCall: null,
+    tricks: [0, 0, 0, 0], trick: [], lastTrick: null, contract: null, troelCall: null, troelRevealed: false,
     auction: null, seed: randomSeed(), handPoints: null,
   };
 }
@@ -357,6 +357,7 @@ function finishAuction() {
   const c = game.auction.highest;
   if (!c) return dealHand();
   game.contract = { ...c, players: [...(c.players || [c.bidder])] };
+  game.troelRevealed = false;
   if (c.kind === 'ask') game.contract.trump = game.trump;
   if (c.kind === 'solo5') game.contract.trump = game.trump;
   if (c.kind === 'soloSlim') game.contract.trump = game.trump;
@@ -404,6 +405,7 @@ function currentWinner(plays) {
 function playCard(player, id) {
   if (game.phase !== 'play' || locked || game.turn !== player || !legalCards(player).includes(id)) return;
   game.hands[player].splice(game.hands[player].indexOf(id), 1);
+  if ((game.contract.kind === 'troel' || game.contract.kind === 'troela') && player === game.contract.partner && id === game.contract.leadCard) game.troelRevealed = true;
   game.lastTrick = null;
   game.trick.push({ player, id, suit: suitOf(id) });
   game.turn = (player + 1) % 4;
@@ -507,6 +509,7 @@ function renderTrump() {
   c.setAttribute('aria-label', `Turned card ${cardName(game.trumpCard ?? 0)}`);
   const caption = document.createElement('span');
   if (game.contract?.trump === null && game.contract) caption.textContent = `No trump · turned card ${cardName(game.trumpCard ?? 0)}`;
+  else if ((game.contract?.kind === 'troel' || game.contract?.kind === 'troela') && !game.troelRevealed) caption.textContent = `${game.contract.kind === 'troela' ? 'Troela' : 'Troel'} · partner reveals trump with the called card`;
   else if (game.contract?.trump != null) caption.textContent = `${contractLabel(game.contract)} · Trump ${SUITS[game.contract.trump]}`;
   else if (game.troelCall) caption.textContent = `Turned ${cardName(game.trumpCard ?? 0)} · ${game.troelCall.kind === 'troela' ? 'Troela hearts' : `Troel trump ${SUITS[game.troelCall.trump]}`}`;
   else caption.textContent = `Trump card · ${cardName(game.trumpCard ?? 0)}`;
@@ -538,7 +541,10 @@ function renderAuction() {
   if (game.phase !== 'bidding') return;
   const high = game.auction.highest;
   const line = document.createElement('p');
-  line.textContent = high ? `Highest bid: ${contractLabel(high)} · ${high.players.map(playerName).join(' + ')}${high.kind === 'ask' && !high.partner ? ' · awaiting partner' : ''}` : 'No contract yet.';
+  const highPlayers = high && (high.kind === 'troel' || high.kind === 'troela')
+    ? `${playerName(high.bidder)} · partner reveals on lead`
+    : high?.players.map(playerName).join(' + ');
+  line.textContent = high ? `Highest bid: ${contractLabel(high)} · ${highPlayers}${high.kind === 'ask' && !high.partner ? ' · awaiting partner' : ''}` : 'No contract yet.';
   panel.append(line);
   const history = document.createElement('small'); history.className='bid-history'; history.textContent = game.auction.history.slice(-4).join('  ·  '); panel.append(history);
   if (game.auction.turn === 0) {
@@ -570,7 +576,7 @@ function render() {
     const count=game.hands[p]?.length ?? 0;
     const turn=(game.phase==='play' && game.turn===p) || (game.phase==='bidding' && game.auction.turn===p);
     const dealer=game.dealer===p;
-    const team=game.contract && teamPlayers(game.contract).includes(p) ? ' · Contract' : '';
+    const team=game.contract && !(['troel','troela'].includes(game.contract.kind) && !game.troelRevealed) && teamPlayers(game.contract).includes(p) ? ' · Contract' : '';
     seat.replaceChildren();
     const label=document.createElement('strong'); label.textContent=playerName(p); seat.append(label);
     const badges=document.createElement('div'); badges.className='team'; badges.textContent=`${dealer?'Dealer · ':''}${turn?'To act':''}${team} · ${count} cards`; seat.append(badges);
