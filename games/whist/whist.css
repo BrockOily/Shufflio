@@ -40,3 +40,8 @@
   .seat strong{font-size:14px}.back-card{width:15px;height:29px;margin-left:-10px}
   .stage{padding:7px}
 }
+
+#next-hand[hidden] { display:none; }
+.turn-mark { color:var(--gold-3); font-size:11px; }
+.dealer-mark { color:#b6ad98; font-size:10px; }
+#hand .card { touch-action:manipulation; }
