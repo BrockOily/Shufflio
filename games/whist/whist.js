@@ -20,7 +20,9 @@ function readSave() {
     if (!saved || !Array.isArray(saved.match) || saved.match.length !== 2 ||
       !Array.isArray(saved.hands) || saved.hands.length !== 4) return null;
     const ids = [...saved.hands.flat(), ...(saved.trick || []).map((p) => p.id)];
-    if (ids.length !== 52 || new Set(ids).size !== 52 || !ids.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
+    const completedTricks = (saved.tricks || [0, 0]).reduce((sum, n) => sum + n, 0);
+    if (ids.length !== 52 - completedTricks * 4 || new Set(ids).size !== ids.length ||
+      !ids.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
     return saved;
   } catch { return null; }
 }
@@ -92,12 +94,12 @@ function renderMenu(rules = false) {
 }
 $('#home-menu').addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]')?.dataset.action;
-  if (action === 'continue') { hideMenu(); render(); scheduleBot(); }
+  if (action === 'continue') { hideMenu(); if (game.trick.length === 4) { locked = false; clearTimers(); resolveTrick(); } else { render(); scheduleBot(); } }
   else if (action === 'new') nextMatch();
   else if (action === 'rules') renderMenu(true);
   else if (action === 'back') renderMenu();
 });
-$('#menu-button').addEventListener('click', () => game.phase === 'play' && $('#home').hidden ? showMenu() : hideMenu());
+$('#menu-button').addEventListener('click', () => $('#home').hidden ? showMenu() : hideMenu());
 $('#next-hand').addEventListener('click', nextHand);
 $('#home').addEventListener('click', (event) => { if (event.target === $('#home')) return; });
 function currentWinner(plays) {
