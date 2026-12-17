@@ -22,7 +22,7 @@ function readSave() {
     const completedTricks = (saved.tricks || [0, 0]).reduce((sum, n) => sum + n, 0);
     if (ids.length !== 52 - completedTricks * 4 || new Set(ids).size !== ids.length ||
       !ids.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
-    if (!Number.isInteger(saved.partnerBot)) {
+    if (saved.partnerBot === undefined) {
       saved.partnerBot = 0;
       saved.seatBots = [null, 1, 0, 2];
     }
