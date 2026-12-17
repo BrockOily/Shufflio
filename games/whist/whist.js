@@ -21,7 +21,7 @@ function readSave() {
       !Array.isArray(saved.hands) || saved.hands.length !== 4) return null;
     const played = [...saved.hands.flat(), ...(saved.trick || []).map((p) => p.id)];
     const won = (saved.tricks || [0, 0, 0, 0]).reduce((a, b) => a + b, 0);
-    if (played.length !== 52 - (won + (saved.trick?.length || 0)) * 4 ||
+    if (played.length !== 52 - won * 4 - (saved.trick?.length || 0) ||
       new Set(played).size !== played.length ||
       !played.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
     return saved;
@@ -142,6 +142,8 @@ $('#home-menu').addEventListener('click', (event) => {
   if (action === 'continue') {
     hideMenu();
     if (game.phase === 'announce') render();
+    else if (game.phase === 'redeal') dealHand();
+    else if (game.phase === 'askDecision') askDecision();
     else if (game.phase === 'bidding') runAuction();
     else if (game.trick?.length === 4) { locked = false; clearTimers(); resolveTrick(); }
     else { render(); scheduleBot(); }
@@ -199,7 +201,7 @@ function getActions(player) {
     actions.push({ kind: 'joinOpenMisery', label: 'Join Open Misery', level: 9 });
   }
   if (currentLevel < 3 && lastLevel[player] < 3) actions.push({ kind: 'misery', label: 'Misery (take no tricks)', level: 3 });
-  if (currentLevel < 4) for (const [level, target] of [[4,9],[5,10],[6,11],[7,12]]) {
+  if (currentLevel < 8) for (const [level, target] of [[4,9],[5,10],[6,11],[7,12]]) {
     if (level > lastLevel[player]) for (const suit of SUIT_ORDER) add(`abondance${target}`, `Abondance ${target} ${SUITS[suit]}`, level, suit);
   }
   if (currentLevel < 9 && lastLevel[player] < 9) actions.push({ kind: 'openMisery', label: 'Open Misery', level: 9 });
@@ -456,10 +458,12 @@ function scoreHand() {
   const target = c.target;
   const tricks = teamTricks(players);
   if (['misery','openMisery'].includes(c.kind)) {
+    const before = [...game.scores];
     const unit = c.kind === 'misery' ? 7 : 14;
     for (const declarer of players) for (let other = 0; other < 4; other++) {
       if (other !== declarer) { const delta = game.tricks[declarer] === 0 ? unit : -unit; game.scores[declarer] += delta; game.scores[other] -= delta; }
     }
+    game.handPoints = game.scores.map((value, p) => value - before[p]);
     return;
   }
   let made, unit;
@@ -472,6 +476,7 @@ function scoreHand() {
   else if (c.kind === 'soloSlim') { made = tricks === 13; unit = 30; }
   else return;
   if (!made) unit += Math.max(0, target - tricks);
+  const before = [...game.scores];
   if (isPartnered(c)) {
     const side = players;
     const otherSide = [0,1,2,3].filter((p) => !side.includes(p));
@@ -484,6 +489,7 @@ function scoreHand() {
     game.scores[declarer] += delta * 3;
     for (let p = 0; p < 4; p++) if (p !== declarer) game.scores[p] -= delta;
   }
+  game.handPoints = game.scores.map((value, p) => value - before[p]);
 }
 function completeHand() {
   const winning = game.scores.indexOf(Math.max(...game.scores));
@@ -532,8 +538,10 @@ function renderAuction() {
     getActions(0).forEach((item) => {
       if (item.kind === 'pass' || item.kind === 'ask' || item.kind === 'join' || item.kind === 'misery' ||
           item.kind === 'joinMisery' || item.kind === 'joinOpenMisery' || item.kind === 'openMisery' ||
-          item.kind === 'solo' || item.kind === 'soloSlim') {
+          item.kind === 'soloSlim') {
         controls.append(button(item.label, item.kind, 0));
+      } else if (item.kind === 'solo') {
+        for (const suit of SUIT_ORDER) controls.append(button(`Solo all ${SUITS[suit]}`, item.kind, suit));
       } else if (item.kind.startsWith('abondance')) controls.append(button(item.label, item.kind, item.suit));
     });
     panel.append(controls);
@@ -589,7 +597,7 @@ function render() {
   const status=$('#status');
   if (game.phase==='announce') status.textContent=game.troelCall? `${playerName(game.troelCall.bidder)} must announce ${game.troelCall.kind==='troela'?'Troela':'Troel'}.`:'All cards are dealt; inspect your hand and the turned trump card.';
   else if (game.phase==='bidding') status.textContent=game.auction.turn===0?'Your bid. Choose a contract or pass.':`${playerName(game.auction.turn)} is bidding.`;
-  else if (game.phase==='askDecision') status.textContent='Your ask has no partner; choose Solo 5 or pass the deal.';
+  else if (game.phase==='askDecision') status.textContent=`${playerName(game.auction.highest.bidder)} has no partner; choose Solo 5 or pass the deal.`;
   else if (game.phase==='play') status.textContent=game.turn===0?(game.trick.length?'Your turn. Follow suit when possible.':'Your lead.'):`${playerName(game.turn)} is playing…`;
   else if (game.phase==='handEnd') status.textContent=`Hand complete · ${contractLabel(game.contract)}. ${describeHandScore()}`;
   else if (game.phase==='matchEnd') status.textContent=game.scores[0]>=Math.max(...game.scores.slice(1))?'You win!':'Match complete.';
