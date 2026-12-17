@@ -3,10 +3,11 @@ import { shuffle, randomSeed, mulberry32 } from '../../shared/core/rng.js';
 import { createCardElement } from '../../shared/cards/card-element.js';
 import { startBackground } from '../../shared/fx/background.js';
 
-const SAVE_KEY = 'shufflio.whist.v1';
-const TARGET = 7;
-const BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
+const SAVE_KEY = 'shufflio.wiezen.v2';
 const $ = (selector) => document.querySelector(selector);
+const PLAYER_NAMES = ['You · South', 'West · Bot', 'North · Bot', 'East · Bot'];
+const CONTRACT_LEVEL = { ask: 1, solo5: 2, misery: 3, abondance9: 4, abondance10: 5, abondance11: 6, abondance12: 7, troel: 8, troela: 8, openMisery: 9, solo: 10, soloSlim: 11 };
+const SUIT_ORDER = [0, 1, 2, 3];
 let game = readSave();
 let botTimer = null;
 let resolveTimer = null;
@@ -16,81 +17,96 @@ startBackground($('#background'));
 function readSave() {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (!saved || !Array.isArray(saved.match) || saved.match.length !== 2 ||
+    if (!saved || !Array.isArray(saved.scores) || saved.scores.length !== 4 ||
       !Array.isArray(saved.hands) || saved.hands.length !== 4) return null;
-    const ids = [...saved.hands.flat(), ...(saved.trick || []).map((p) => p.id)];
-    const completedTricks = (saved.tricks || [0, 0]).reduce((sum, n) => sum + n, 0);
-    if (ids.length !== 52 - completedTricks * 4 || new Set(ids).size !== ids.length ||
-      !ids.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
-    if (saved.partnerBot === undefined) {
-      saved.partnerBot = 0;
-      saved.seatBots = [null, 1, 0, 2];
-    }
+    const played = [...saved.hands.flat(), ...(saved.trick || []).map((p) => p.id)];
+    const won = (saved.tricks || [0, 0, 0, 0]).reduce((a, b) => a + b, 0);
+    if (played.length !== 52 - (won + (saved.trick?.length || 0)) * 4 ||
+      new Set(played).size !== played.length ||
+      !played.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
     return saved;
   } catch { return null; }
 }
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(game)); } catch {} }
-function team(player) { return player % 2; }
 function rank(id) { return rankOf(id) === 0 ? 13 : rankOf(id); }
-function playerName(player) {
-  if (player === 0) return 'You · South';
-  const fallback = [null, 1, 0, 2][player];
-  const bot = game.seatBots?.[player] ?? fallback;
-  const seat = ['', 'West', 'North', 'East'][player];
-  return `${BOT_NAMES[bot]} · ${seat}${player === 2 ? ' · Partner' : ' · Bot'}`;
-}
+function playerName(player) { return PLAYER_NAMES[player]; }
+function teamPlayers(contract) { return contract?.players || [contract?.bidder].filter(Number.isInteger); }
+function isPartnered(contract) { return ['ask', 'troel', 'troela'].includes(contract?.kind); }
+function teamTricks(players) { return players.reduce((total, p) => total + game.tricks[p], 0); }
 function clearTimers() { clearTimeout(botTimer); clearTimeout(resolveTimer); botTimer = resolveTimer = null; }
+function makeEmptyMatch() {
+  return {
+    scores: [0, 0, 0, 0], dealer: randomSeed() % 4, handNumber: 0, phase: 'menu',
+    hands: [[], [], [], []], deckOrder: null, trump: null, trumpCard: null,
+    tricks: [0, 0, 0, 0], trick: [], lastTrick: null, contract: null, troelCall: null,
+    auction: null, seed: randomSeed(), handPoints: null,
+  };
+}
 function newMatch() {
   clearTimers();
-  game = { match: [0, 0], dealer: randomSeed() % 4, handNumber: 0, phase: 'menu', hands: [[], [], [], []], partnerBot: null, seatBots: [null, 0, 1, 2], trump: 0, trumpCard: null, turn: 0, leader: 0, trick: [], tricks: [0, 0], lastTrick: null, seed: randomSeed() };
+  game = makeEmptyMatch();
   dealHand();
+  hideMenu();
 }
 function dealHand() {
   clearTimers();
   game.handNumber++;
   game.seed = randomSeed();
-  const deck = shuffle(createDeck(), mulberry32(game.seed));
+  let deck;
+  if (!game.deckOrder) {
+    deck = shuffle(createDeck(), mulberry32(game.seed));
+  } else {
+    // Traditional Wiezen does not reshuffle between hands: the next dealer cuts the pack.
+    const cut = 4 + (mulberry32(game.seed)() * 45 | 0);
+    deck = [...game.deckOrder.slice(cut), ...game.deckOrder.slice(0, cut)];
+  }
+  game.deckOrder = [...deck];
   game.hands = [[], [], [], []];
-  for (let i = 0; i < deck.length; i++) game.hands[(game.dealer + 1 + i) % 4].push(deck[i]);
-  // Reveal the dealer's final card: its suit is trump for this hand.
-  game.trumpCard = game.hands[game.dealer][12];
+  let at = 0;
+  for (const packet of [4, 4, 5]) {
+    for (let card = 0; card < packet; card++) {
+      for (let offset = 1; offset <= 4; offset++) {
+        const player = (game.dealer + offset) % 4;
+        game.hands[player].push(deck[at++]);
+      }
+    }
+  }
+  game.trumpCard = deck[51];
   game.trump = suitOf(game.trumpCard);
   game.hands.forEach((hand) => hand.sort((a, b) => suitOf(a) - suitOf(b) || rank(b) - rank(a)));
-  game.tricks = [0, 0];
+  game.tricks = [0, 0, 0, 0];
   game.trick = [];
   game.lastTrick = null;
-  game.leader = (game.dealer + 1) % 4;
-  game.turn = game.leader;
-  game.phase = 'setup';
+  game.contract = null;
+  game.handPoints = null;
+  game.troelCall = findTroel();
+  game.auction = { turn: (game.dealer + 1) % 4, folded: [false, false, false, false], lastLevel: [-1, -1, -1, -1], highest: null, history: [] };
+  game.phase = 'announce';
   locked = false;
   persist();
   render();
-  showMenu();
+}
+function findTroel() {
+  const aceCounts = game.hands.map((hand) => hand.filter((id) => rankOf(id) === 0).length);
+  const caller = aceCounts.findIndex((count) => count >= 3);
+  if (caller < 0) return null;
+  let partner, leadCard, trump;
+  if (aceCounts[caller] === 3) {
+    partner = game.hands.findIndex((hand) => hand.some((id) => rankOf(id) === 0 && !game.hands[caller].includes(id)));
+    leadCard = game.hands[partner].find((id) => rankOf(id) === 0);
+    trump = suitOf(leadCard);
+    return { kind: 'troel', bidder: caller, partner, players: [caller, partner], level: CONTRACT_LEVEL.troel, target: 8, trump, leadCard };
+  }
+  const hearts = game.hands[caller].filter((id) => suitOf(id) === 1);
+  const outsideHearts = Array.from({ length: 13 }, (_, r) => 13 + r).filter((id) => !hearts.includes(id));
+  leadCard = outsideHearts.sort((a, b) => rank(b) - rank(a))[0];
+  partner = game.hands.findIndex((hand) => hand.includes(leadCard));
+  return { kind: 'troela', bidder: caller, partner, players: [caller, partner], level: CONTRACT_LEVEL.troela, target: 8, trump: 1, leadCard };
 }
 function nextHand() {
   if (game.phase !== 'handEnd') return;
   game.dealer = (game.dealer + 1) % 4;
   dealHand();
-}
-function nextMatch() { newMatch(); }
-function choosePartner(bot) {
-  if (game.phase !== 'setup' || !Number.isInteger(bot) || bot < 0 || bot > 2) return;
-  const opponents = [0, 1, 2].filter((id) => id !== bot);
-  game.partnerBot = bot;
-  game.seatBots = [null, opponents[0], bot, opponents[1]];
-  game.phase = 'play';
-  persist();
-  hideMenu();
-  render();
-  scheduleBot();
-}
-function beginHand() {
-  if (game.phase !== 'setup' || !Number.isInteger(game.partnerBot)) return;
-  game.phase = 'play';
-  persist();
-  hideMenu();
-  render();
-  scheduleBot();
 }
 function hideMenu() { $('#home').hidden = true; document.body.classList.remove('home-open'); }
 function showMenu() {
@@ -102,43 +118,20 @@ function showMenu() {
 function renderMenu(rules = false) {
   const menu = $('#home-menu');
   const matchOver = game.phase === 'matchEnd';
-  const choosing = game.phase === 'setup';
-  $('#home-title').textContent = matchOver ? (game.match[0] >= TARGET ? 'You Win' : 'The Bots Win') : rules ? 'How to Play' : choosing ? 'Trump Revealed' : 'Whist';
-  $('#home-tagline').textContent = matchOver ? `Final score · ${game.match[0]}–${game.match[1]}` : rules ? 'Classic partnership Whist' : choosing ? 'Trump sets the suit. Choose your partner.' : 'Classic partnership Whist · first to 7';
-  const reveal = $('#deal-reveal');
-  reveal.replaceChildren();
-  if (choosing) {
-    const card = createCardElement(game.trumpCard);
-    card.classList.add('face-up');
-    const cardWrap = document.createElement('div');
-    cardWrap.className = 'revealed-card';
-    const caption = document.createElement('span');
-    caption.textContent = `Trump · ${SUITS[game.trump]}`;
-    cardWrap.append(card, caption);
-    reveal.append(cardWrap);
-  }
+  $('#home-title').textContent = matchOver ? (game.scores[0] > Math.max(...game.scores.slice(1)) ? 'You Win' : 'The Bots Win') : rules ? 'How to Play' : 'Wiezen';
+  $('#home-tagline').textContent = matchOver ? 'Match complete' : rules ? 'Belgian Whist · K-Q-J-A' : 'Belgian Wiezen · ask, partner, or play alone';
+  $('#deal-reveal').replaceChildren();
   if (rules) {
-    reveal.replaceChildren();
     menu.innerHTML = `<div class="rules-copy">
-      <h2>Deal and teams</h2><p>Four players use a standard 52-card deck, 13 cards each. At match start, choose one of the three bots as your partner; they sit opposite you, and the other two bots form the opposing partnership. The dealer's final card sets trump each hand, and the player to the dealer's left leads.</p>
-      <h2>Trump and play</h2><p>Play clockwise, one card each. Follow the suit led whenever possible; if you cannot follow suit, play any card. The highest trump wins, or if no trump was played, the highest card of the suit led wins. The trick winner leads next.</p>
-      <h2>Score the match</h2><p>There are 13 tricks per hand. The first six tricks are the book and score nothing. Each trick beyond six earns one point for its team. First team to 7 points wins. Dealers rotate clockwise. Honors are not scored.</p>
-      <p class="muted">Rank within each suit: A, K, Q, J, 10 down to 2.</p></div>
-      <button data-action="back">Back</button>`;
+      <h2>Deal and trump</h2><p>Four players receive 13 cards. The dealer gives packets of 4, 4, and 5. The final card dealt to the dealer is turned up as trump. The next dealer cuts the pack instead of reshuffling.</p>
+      <h2>Auction</h2><p>Clockwise from the dealer's left, players may pass, ask for a partner in the turned suit, join an ask, or overcall with a higher contract. An ask needs 8 tricks together. If no one joins, the asker may go alone for 5 or pass the deal. A player with three or four aces must announce Troel/Troela before bidding.</p>
+      <h2>Contracts</h2><p>Solo 5; Misery (no tricks, no trump); Abondance 9, 10, 11 or 12 in a chosen trump; Troel/Troela (8 together); Open Misery; Solo (all 13 in a chosen trump); Solo Slim (all 13 in turned trump). Open Misery players expose their hands after trick one.</p>
+      <h2>Trick play and points</h2><p>Follow suit when possible. If void, you may trump or discard. Highest trump wins; otherwise the highest card of the led suit wins. Each contract has its own point value; successful scores go to its player(s), and the same value is transferred from opponents on a failed contract. Every hand is zero-sum. Honor points are not used.</p>
+      <p class="muted">Card rank: A, K, Q, J, 10 down to 2.</p></div><button data-action="back">Back</button>`;
     return;
   }
-  if (choosing) {
-    if (Number.isInteger(game.partnerBot)) {
-      menu.innerHTML = `<p class="partner-picked">${BOT_NAMES[game.partnerBot]} will play North as your partner.<br>The other two bots are your opponents.</p><button data-action="start-hand">Begin hand</button>`;
-    } else {
-      menu.innerHTML = `<p class="partner-picked">Choose one bot to play as your partner. Your partner will sit opposite you.</p>${BOT_NAMES.map((name, bot) => `<button data-action="partner" data-bot="${bot}">Choose ${name}</button>`).join('')}`;
-    }
-    return;
-  }
-  reveal.replaceChildren();
-  const continueLabel = game.phase === 'menu' && game.handNumber ? 'Continue hand' : 'Continue';
   const actions = [];
-  if (game.handNumber && game.phase !== 'matchEnd') actions.push(`<button data-action="continue">${continueLabel}</button>`);
+  if (game.handNumber && game.phase !== 'matchEnd') actions.push('<button data-action="continue">Continue hand</button>');
   actions.push(`<button data-action="new">${matchOver ? 'Rematch' : 'New match'}</button>`);
   actions.push('<button data-action="rules">Rules</button>');
   actions.push('<a class="button" href="../../index.html">All games</a>');
@@ -146,66 +139,271 @@ function renderMenu(rules = false) {
 }
 $('#home-menu').addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]')?.dataset.action;
-  if (action === 'continue') { hideMenu(); if (game.trick.length === 4) { locked = false; clearTimers(); resolveTrick(); } else { render(); scheduleBot(); } }
-  else if (action === 'partner') choosePartner(Number(event.target.closest('[data-action="partner"]')?.dataset.bot));
-  else if (action === 'start-hand') beginHand();
-  else if (action === 'new') nextMatch();
+  if (action === 'continue') {
+    hideMenu();
+    if (game.phase === 'announce') render();
+    else if (game.phase === 'bidding') runAuction();
+    else if (game.trick?.length === 4) { locked = false; clearTimers(); resolveTrick(); }
+    else { render(); scheduleBot(); }
+  } else if (action === 'new') newMatch();
   else if (action === 'rules') renderMenu(true);
   else if (action === 'back') renderMenu();
 });
 $('#menu-button').addEventListener('click', () => $('#home').hidden ? showMenu() : hideMenu());
 $('#next-hand').addEventListener('click', nextHand);
-$('#home').addEventListener('click', (event) => { if (event.target === $('#home')) return; });
-function currentWinner(plays) {
-  if (!plays.length) return null;
-  const leadSuit = plays[0].suit;
-  return plays.reduce((best, play) => {
-    const s = play.suit, bs = best.suit;
-    if (s === game.trump && bs !== game.trump) return play;
-    if (s === bs && rank(play.id) > rank(best.id)) return play;
-    return best;
-  });
+function beginAuction() {
+  game.auction.highest = game.troelCall ? { ...game.troelCall } : null;
+  game.auction.turn = (game.dealer + 1) % 4;
+  game.phase = 'bidding';
+  game.auction.history.push(game.troelCall ? `${playerName(game.troelCall.bidder)} announces ${game.troelCall.kind === 'troela' ? 'Troela' : 'Troel'}.` : 'No Troel was announced.');
+  persist();
+  render();
+  runAuction();
 }
-function legalCards(player) {
+$('#auction').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-auction]');
+  if (!button) return;
+  if (button.dataset.auction === 'begin') beginAuction();
+  else if (button.dataset.auction === 'ask-alone') {
+    game.auction.highest = { kind: 'solo5', level: 2, bidder: game.auction.highest.bidder, players: [game.auction.highest.bidder], target: 5, trump: game.trump };
+    game.auction.history.push(`${playerName(game.auction.highest.bidder)} goes alone for five.`);
+    finishAuction();
+  } else if (button.dataset.auction === 'ask-pass') dealHand();
+  else if (button.dataset.auction === 'bid') performBid(Number(button.dataset.player), button.dataset.kind, Number(button.dataset.suit));
+});
+function runAuction() {
+  clearTimeout(botTimer);
+  if (game.phase !== 'bidding') return;
+  const auction = game.auction;
+  if (auction.turn === 0) { render(); return; }
+  botTimer = setTimeout(() => performBid(auction.turn, chooseBotBid(auction.turn)), 700);
+}
+function getActions(player) {
+  const { highest, folded, lastLevel } = game.auction;
+  if (folded[player]) return [];
+  const actions = [{ kind: 'pass', label: 'Pass', level: -1 }];
+  const currentLevel = highest?.level ?? 0;
+  const add = (kind, label, level, suit = null) => {
+    if (level > currentLevel && level > lastLevel[player]) actions.push({ kind, label, level, suit });
+  };
+  if (currentLevel < CONTRACT_LEVEL.ask && lastLevel[player] < CONTRACT_LEVEL.ask) {
+    actions.push({ kind: 'ask', label: `Ask in ${SUITS[game.trump]} (8 together)`, level: 1 });
+  }
+  if (highest?.kind === 'ask' && highest.partner == null && highest.bidder !== player) {
+    actions.push({ kind: 'join', label: `Join ${playerName(highest.bidder)} (8 together)`, level: highest.level });
+  }
+  if (highest?.kind === 'misery' && currentLevel === 3 && !highest.players.includes(player) && lastLevel[player] < 3) {
+    actions.push({ kind: 'joinMisery', label: 'Join Misery', level: 3 });
+  }
+  if (highest?.kind === 'openMisery' && currentLevel === 9 && !highest.players.includes(player) && lastLevel[player] < 9) {
+    actions.push({ kind: 'joinOpenMisery', label: 'Join Open Misery', level: 9 });
+  }
+  if (currentLevel < 3 && lastLevel[player] < 3) actions.push({ kind: 'misery', label: 'Misery (take no tricks)', level: 3 });
+  if (currentLevel < 4) for (const [level, target] of [[4,9],[5,10],[6,11],[7,12]]) {
+    if (level > lastLevel[player]) for (const suit of SUIT_ORDER) add(`abondance${target}`, `Abondance ${target} ${SUITS[suit]}`, level, suit);
+  }
+  if (currentLevel < 9 && lastLevel[player] < 9) actions.push({ kind: 'openMisery', label: 'Open Misery', level: 9 });
+  if (currentLevel < 10 && lastLevel[player] < 10) actions.push({ kind: 'solo', label: 'Solo (all tricks)', level: 10 });
+  if (currentLevel < 11 && lastLevel[player] < 11) actions.push({ kind: 'soloSlim', label: `Solo Slim (${SUITS[game.trump]})`, level: 11 });
+  return actions;
+}
+function estimateTricks(hand, trump) {
+  let total = 0;
+  for (let suit = 0; suit < 4; suit++) {
+    const ranks = hand.filter((id) => suitOf(id) === suit).map(rank).sort((a,b) => b-a);
+    const trumpBonus = suit === trump ? Math.max(0, ranks.length - 2) * 0.55 : 0;
+    total += trumpBonus;
+    ranks.forEach((r, i) => { total += r === 13 ? 0.95 : r === 12 ? (i === 0 ? 0.65 : 0.42) : r === 11 ? (i < 2 ? 0.34 : 0.18) : r === 10 ? (i < 3 ? 0.16 : 0.06) : 0; });
+  }
+  return total;
+}
+function lowHandScore(hand) {
+  let honors = 0;
+  for (const id of hand) if (rank(id) >= 10) honors += rank(id) === 13 ? 1 : rank(id) === 12 ? 0.7 : 0.38;
+  return honors;
+}
+function chooseBotBid(player) {
+  const actions = getActions(player);
   const hand = game.hands[player];
-  if (!game.trick.length) return [...hand];
+  const high = game.auction.highest;
+  if (high?.kind === 'ask' && high.partner == null && high.bidder !== player) {
+    const trumpCount = hand.filter((id) => suitOf(id) === game.trump).length;
+    const support = estimateTricks(hand, game.trump) + trumpCount * 0.28;
+    if (support >= 5.1) return actions.find((a) => a.kind === 'join')?.kind || 'pass';
+  }
+  if ((high?.kind === 'misery' || high?.kind === 'openMisery') && !high.players.includes(player)) {
+    if (lowHandScore(hand) < 1.05) return actions.find((a) => a.kind === (high.kind === 'misery' ? 'joinMisery' : 'joinOpenMisery'))?.kind || 'pass';
+  }
+  const candidates = actions.filter((a) => a.kind.startsWith('abondance')).sort((a,b) => b.level-a.level);
+  const abundance = candidates.find((a) => estimateTricks(hand, a.suit) >= (a.level === 4 ? 8.6 : a.level === 5 ? 9.5 : a.level === 6 ? 10.2 : 11.1));
+  if (abundance) return { ...abundance, player };
+  const misery = actions.find((a) => a.kind === 'misery');
+  if (misery && lowHandScore(hand) <= 0.7) return { ...misery, player };
+  const open = actions.find((a) => a.kind === 'openMisery');
+  if (open && lowHandScore(hand) <= 0.35 && hand.filter((id) => rank(id) > 8).length === 0) return { ...open, player };
+  const solo = actions.find((a) => a.kind === 'solo');
+  if (solo && estimateTricks(hand, SUIT_ORDER.reduce((best,s) => estimateTricks(hand,s)>estimateTricks(hand,best)?s:best,0)) >= 12.35) return { ...solo, player };
+  const slim = actions.find((a) => a.kind === 'soloSlim');
+  if (slim && estimateTricks(hand, game.trump) >= 12.2) return { ...slim, player };
+  const ask = actions.find((a) => a.kind === 'ask');
+  if (ask && estimateTricks(hand, game.trump) >= 6.35 && hand.filter((id) => suitOf(id) === game.trump).length >= 3) return { ...ask, player };
+  return { kind: 'pass', player };
+}
+function performBid(player, action, suit = null) {
+  if (game.phase !== 'bidding' || player !== game.auction.turn || game.auction.folded[player]) return;
+  if (typeof action === 'object') { suit = action.suit; action = action.kind; }
+  const auction = game.auction;
+  const high = auction.highest;
+  if (action === 'pass') {
+    auction.folded[player] = true;
+    auction.history.push(`${playerName(player)} passes.`);
+  } else if (action === 'ask') {
+    auction.highest = { kind: 'ask', level: 1, bidder: player, partner: null, players: [player], target: 8, trump: game.trump };
+    auction.lastLevel[player] = 1;
+    auction.history.push(`${playerName(player)} asks in ${SUITS[game.trump]} for a partner.`);
+  } else if (action === 'join' && high?.kind === 'ask' && high.partner == null) {
+    high.partner = player;
+    high.players = [high.bidder, player];
+    auction.lastLevel[player] = high.level;
+    auction.history.push(`${playerName(player)} joins ${playerName(high.bidder)}.`);
+  } else if (action === 'joinMisery' && high?.kind === 'misery') {
+    high.players.push(player); auction.lastLevel[player] = high.level; auction.history.push(`${playerName(player)} joins Misery.`);
+  } else if (action === 'joinOpenMisery' && high?.kind === 'openMisery') {
+    high.players.push(player); auction.lastLevel[player] = high.level; auction.history.push(`${playerName(player)} joins Open Misery.`);
+  } else {
+    const target = action.startsWith('abondance') ? Number(action.replace('abondance','')) : ({
+      misery: 0, openMisery: 0, solo: 13, soloSlim: 13,
+    }[action] ?? 0);
+    const level = CONTRACT_LEVEL[action];
+    if (!level || level <= (high?.level ?? 0) || level <= auction.lastLevel[player]) { action = 'pass'; return performBid(player, 'pass'); }
+    const contract = { kind: action, level, bidder: player, players: [player], target, trump: null };
+    if (action.startsWith('abondance')) contract.trump = suit;
+    if (action === 'solo' && suit == null) {
+      // The bot chooses its strongest suit; human bids carry a suit value from the button.
+      contract.trump = suit ?? bestTrump(game.hands[player]);
+    }
+    if (action === 'soloSlim') contract.trump = game.trump;
+    if (action === 'misery' || action === 'openMisery') contract.trump = null;
+    auction.highest = contract;
+    auction.lastLevel[player] = level;
+    auction.history.push(`${playerName(player)} bids ${contractLabel(contract)}.`);
+  }
+  persist();
+  afterBid(player);
+}
+function bestTrump(hand) {
+  return SUIT_ORDER.reduce((best, suit) => estimateTricks(hand, suit) > estimateTricks(hand, best) ? suit : best, 0);
+}
+function contractLabel(contract) {
+  if (contract.kind.startsWith('abondance')) return `Abondance ${contract.target} ${SUITS[contract.trump]}`;
+  if (contract.kind === 'ask') return `Ask ${SUITS[contract.trump]}`;
+  if (contract.kind === 'solo5') return 'Solo 5';
+  if (contract.kind === 'misery') return 'Misery';
+  if (contract.kind === 'openMisery') return 'Open Misery';
+  if (contract.kind === 'soloSlim') return 'Solo Slim';
+  if (contract.kind === 'solo') return `Solo ${SUITS[contract.trump]}`;
+  return contract.kind === 'troela' ? 'Troela' : 'Troel';
+}
+function afterBid(player) {
+  const auction = game.auction;
+  if (auction.highest?.kind === 'ask' && auction.highest.partner == null &&
+      auction.folded.every((passed, p) => p === auction.highest.bidder || passed)) {
+    game.phase = 'askDecision';
+    persist(); render(); askDecision(); return;
+  }
+  if (!auction.highest && auction.folded.every(Boolean)) {
+    game.phase = 'redeal';
+    $('#status').textContent = 'Everyone passes. The cards are redealt.';
+    persist(); render();
+    setTimeout(() => dealHand(), 1300);
+    return;
+  }
+  const involved = new Set(auction.highest?.players || []);
+  const opponentsStillIn = [0,1,2,3].some((p) => !involved.has(p) && !auction.folded[p]);
+  if (auction.highest && !opponentsStillIn) { finishAuction(); return; }
+  auction.turn = nextActive(player);
+  persist(); render(); runAuction();
+}
+function nextActive(player) {
+  for (let step = 1; step <= 4; step++) {
+    const p = (player + step) % 4;
+    if (!game.auction.folded[p]) return p;
+  }
+  return player;
+}
+function askDecision() {
+  const asker = game.auction.highest.bidder;
+  if (asker === 0) { render(); return; }
+  botTimer = setTimeout(() => {
+    if (estimateTricks(game.hands[asker], game.trump) >= 4.65) {
+      game.auction.highest = { ...game.auction.highest, kind: 'solo5', level: 2, target: 5, players: [asker] };
+      game.auction.history.push(`${playerName(asker)} decides to go alone.`);
+      finishAuction();
+    } else {
+      game.auction.history.push(`${playerName(asker)} passes the deal; cards are redealt.`);
+      persist(); dealHand();
+    }
+  }, 900);
+}
+function finishAuction() {
+  clearTimeout(botTimer);
+  const c = game.auction.highest;
+  if (!c) return dealHand();
+  game.contract = { ...c, players: [...(c.players || [c.bidder])] };
+  if (c.kind === 'ask') game.contract.trump = game.trump;
+  if (c.kind === 'solo5') game.contract.trump = game.trump;
+  if (c.kind === 'soloSlim') game.contract.trump = game.trump;
+  if (['abondance9','abondance10','abondance11','abondance12'].includes(c.kind)) game.contract.target = Number(c.kind.slice(-1)) || c.target;
+  let leader = (game.dealer + 1) % 4;
+  if (['abondance9','abondance10','abondance11','abondance12','soloSlim'].includes(c.kind)) leader = c.bidder;
+  if (c.kind === 'troel' || c.kind === 'troela') {
+    game.contract.trump = c.trump;
+    game.contract.leadCard = c.leadCard;
+    leader = c.partner;
+  }
+  game.turn = leader;
+  game.phase = 'play';
+  game.trick = [];
+  game.lastTrick = null;
+  game.troelCall = null;
+  persist(); render();
+  if (game.turn !== 0) scheduleBot();
+}
+function showMenuToggle() { $('#home').hidden ? showMenu() : hideMenu(); }
+function legalCards(player) {
+  const hand = game.hands[player] || [];
+  if (!game.trick.length) {
+    if (game.contract?.leadCard !== undefined && game.turn === player) return hand.includes(game.contract.leadCard) ? [game.contract.leadCard] : hand;
+    return [...hand];
+  }
   const led = game.trick[0].suit;
   const following = hand.filter((id) => suitOf(id) === led);
   return following.length ? following : [...hand];
 }
-function beats(play, best, led) {
-  if (play.suit === game.trump && best.suit !== game.trump) return true;
-  return play.suit === best.suit && rank(play.id) > rank(best.id);
-}
-function chooseBotCard(player) {
-  const options = legalCards(player);
-  const led = game.trick[0]?.suit;
-  const winner = currentWinner(game.trick);
-  const cheapest = (cards) => [...cards].sort((a, b) => rank(a) - rank(b))[0];
-  if (!winner) {
-    // Lead from a long suit; start with its highest card to press the advantage.
-    const counts = [0, 0, 0, 0];
-    game.hands[player].forEach((id) => counts[suitOf(id)]++);
-    const suit = [...new Set(options.map(suitOf))].sort((a, b) => counts[b] - counts[a] || (a === game.trump) - (b === game.trump))[0];
-    return [...options.filter((id) => suitOf(id) === suit)].sort((a, b) => rank(b) - rank(a))[0];
+function currentWinner(plays) {
+  if (!plays?.length) return null;
+  if (game.contract?.trump == null) {
+    const lead = plays[0].suit;
+    return plays.reduce((best, p) => p.suit === best.suit && rank(p.id) > rank(best.id) ? p : best);
   }
-  const winningOptions = options.filter((id) => beats({ id, suit: suitOf(id) }, winner, led));
-  if (team(winner.player) === team(player)) return cheapest(options.filter((id) => !winningOptions.includes(id)).length ? options.filter((id) => !winningOptions.includes(id)) : options);
-  return winningOptions.length ? cheapest(winningOptions) : cheapest(options);
+  const lead = plays[0].suit;
+  return plays.reduce((best, p) => {
+    if (p.suit === game.contract.trump && best.suit !== game.contract.trump) return p;
+    if (p.suit === best.suit && rank(p.id) > rank(best.id)) return p;
+    if (best.suit !== game.contract.trump && p.suit === lead && best.suit !== lead) return p;
+    return best;
+  });
 }
 function playCard(player, id) {
-  if (locked || game.phase !== 'play' || player !== game.turn || !legalCards(player).includes(id)) return;
-  const index = game.hands[player].indexOf(id);
-  game.hands[player].splice(index, 1);
+  if (game.phase !== 'play' || locked || game.turn !== player || !legalCards(player).includes(id)) return;
+  game.hands[player].splice(game.hands[player].indexOf(id), 1);
   game.lastTrick = null;
   game.trick.push({ player, id, suit: suitOf(id) });
-  game.turn = (game.turn + 1) % 4;
-  persist();
-  render();
+  game.turn = (player + 1) % 4;
+  persist(); render();
   if (game.trick.length === 4) {
     locked = true;
-    const handNo = game.handNumber;
-    resolveTimer = setTimeout(() => { if (game.handNumber === handNo) resolveTrick(); }, 950);
+    resolveTimer = setTimeout(resolveTrick, 1000);
   } else scheduleBot();
 }
 function scheduleBot() {
@@ -213,82 +411,198 @@ function scheduleBot() {
   if (game.phase !== 'play' || game.turn === 0 || game.trick.length >= 4) return;
   botTimer = setTimeout(() => playCard(game.turn, chooseBotCard(game.turn)), 650);
 }
+function chooseBotCard(player) {
+  const options = legalCards(player);
+  const best = currentWinner(game.trick);
+  const led = game.trick[0]?.suit;
+  const cheapest = (cards) => [...cards].sort((a,b) => rank(a)-rank(b))[0];
+  if (!best) {
+    const counts = [0,0,0,0]; game.hands[player].forEach((id) => counts[suitOf(id)]++);
+    const suit = SUIT_ORDER.sort((a,b) => counts[b]-counts[a])[0];
+    return [...options.filter((id) => suitOf(id) === suit)].sort((a,b) => rank(b)-rank(a))[0];
+  }
+  const contractPlayers = teamPlayers(game.contract);
+  if (contractPlayers.includes(best.player) && contractPlayers.includes(player)) {
+    const canBeat = options.filter((id) => cardBeats(id, best, led));
+    return cheapest(options.filter((id) => !canBeat.includes(id)).length ? options.filter((id) => !canBeat.includes(id)) : options);
+  }
+  const winning = options.filter((id) => cardBeats(id, best, led));
+  return winning.length ? cheapest(winning) : cheapest(options);
+}
+function cardBeats(id, best, led) {
+  const suit = suitOf(id), bestSuit = best.suit;
+  if (game.contract.trump != null && suit === game.contract.trump && bestSuit !== game.contract.trump) return true;
+  if (suit === bestSuit && rank(id) > rank(best.id)) return true;
+  return bestSuit !== game.contract.trump && suit === led && bestSuit !== led && rank(id) > rank(best.id);
+}
 function resolveTrick() {
   const winner = currentWinner(game.trick);
-  game.tricks[team(winner.player)]++;
+  game.tricks[winner.player]++;
   game.lastTrick = { cards: game.trick, winner: winner.player };
-  game.leader = winner.player;
   game.turn = winner.player;
   game.trick = [];
   locked = false;
-  const completed = game.hands.every((hand) => hand.length === 0);
-  if (completed) {
-    const points = [Math.max(0, game.tricks[0] - 6), Math.max(0, game.tricks[1] - 6)];
-    game.match[0] += points[0];
-    game.match[1] += points[1];
-    game.handPoints = points;
-    game.phase = Math.max(...game.match) >= TARGET ? 'matchEnd' : 'handEnd';
+  const allDone = game.hands.every((hand) => hand.length === 0);
+  if (allDone) {
+    scoreHand();
+    game.phase = 'handEnd';
   }
-  persist();
-  render();
-  if (game.phase === 'play') scheduleBot();
-  if (game.phase === 'matchEnd') showMenu();
+  persist(); render();
+  if (game.phase === 'play' && game.turn !== 0) scheduleBot();
+}
+function scoreHand() {
+  const c = game.contract;
+  const players = teamPlayers(c);
+  const target = c.target;
+  const tricks = teamTricks(players);
+  if (['misery','openMisery'].includes(c.kind)) {
+    const unit = c.kind === 'misery' ? 7 : 14;
+    for (const declarer of players) for (let other = 0; other < 4; other++) {
+      if (other !== declarer) { const delta = game.tricks[declarer] === 0 ? unit : -unit; game.scores[declarer] += delta; game.scores[other] -= delta; }
+    }
+    return;
+  }
+  let made, unit;
+  if (c.kind === 'ask') { made = tricks >= 8; unit = 2 + Math.max(0, tricks - 8); if (tricks === 13) unit = 7; }
+  else if (c.kind === 'troel') { made = tricks >= 8; unit = 4 + Math.max(0, tricks - 8) * 2; }
+  else if (c.kind === 'troela') { made = tricks >= 8; unit = tricks === 13 ? 12 : 4 + Math.max(0, tricks - 8) * 2; }
+  else if (c.kind === 'solo5') { made = tricks >= 5; unit = 2 + Math.max(0, tricks - 5); if (tricks === 13) unit = 20; }
+  else if (c.kind.startsWith('abondance')) { made = tricks >= target; unit = ({9:5,10:6,11:8,12:9})[target]; }
+  else if (c.kind === 'solo') { made = tricks === 13; unit = 25; }
+  else if (c.kind === 'soloSlim') { made = tricks === 13; unit = 30; }
+  else return;
+  if (!made) unit += Math.max(0, target - tricks);
+  if (isPartnered(c)) {
+    const side = players;
+    const otherSide = [0,1,2,3].filter((p) => !side.includes(p));
+    const delta = made ? unit : -unit;
+    side.forEach((p) => game.scores[p] += delta);
+    otherSide.forEach((p) => game.scores[p] -= delta);
+  } else {
+    const declarer = c.bidder;
+    const delta = made ? unit : -unit;
+    game.scores[declarer] += delta * 3;
+    for (let p = 0; p < 4; p++) if (p !== declarer) game.scores[p] -= delta;
+  }
+}
+function completeHand() {
+  const winning = game.scores.indexOf(Math.max(...game.scores));
+  game.phase = winning === 0 ? 'matchEnd' : 'handEnd';
+}
+function renderTrump() {
+  const zone = $('#trump-reveal');
+  zone.replaceChildren();
+  const c = createCardElement(game.trumpCard ?? 0); c.classList.add('face-up');
+  c.setAttribute('aria-label', `Trump card ${cardName(game.trumpCard ?? 0)}`);
+  const caption = document.createElement('span');
+  caption.textContent = game.trump === null ? 'No trump' : `Trump card · ${cardName(game.trumpCard ?? 0)}`;
+  zone.append(c, caption);
+}
+function renderAuction() {
+  const panel = $('#auction');
+  panel.replaceChildren();
+  if (game.phase === 'announce') {
+    const text = game.troelCall ? `${playerName(game.troelCall.bidder)} is required to announce ${game.troelCall.kind === 'troela' ? 'Troela' : 'Troel'} before bidding.` : 'Cards are dealt and trump is revealed. Bidding starts left of the dealer.';
+    const info = document.createElement('p'); info.textContent = text; panel.append(info);
+    const button = document.createElement('button');
+    button.dataset.auction = 'begin';
+    button.textContent = game.troelCall?.bidder === 0 ? 'Declare Troel and start bidding' : 'Start bidding';
+    panel.append(button); return;
+  }
+  if (game.phase === 'askDecision') {
+    const asker = game.auction.highest.bidder;
+    const text = document.createElement('p');
+    text.textContent = `${playerName(asker)} asked for a partner, but nobody joined.${asker === 0 ? ' Go alone for 5 tricks or pass the deal.' : ''}`;
+    panel.append(text);
+    if (asker === 0) {
+      const alone = document.createElement('button'); alone.dataset.auction = 'ask-alone'; alone.textContent = 'Go alone · 5 tricks';
+      const pass = document.createElement('button'); pass.dataset.auction = 'ask-pass'; pass.textContent = 'Pass the deal';
+      panel.append(alone, pass);
+    }
+    return;
+  }
+  if (game.phase !== 'bidding') return;
+  const high = game.auction.highest;
+  const line = document.createElement('p');
+  line.textContent = high ? `Highest bid: ${contractLabel(high)} · ${high.players.map(playerName).join(' + ')}${high.kind === 'ask' && !high.partner ? ' · awaiting partner' : ''}` : 'No contract yet.';
+  panel.append(line);
+  const history = document.createElement('small'); history.className='bid-history'; history.textContent = game.auction.history.slice(-4).join('  ·  '); panel.append(history);
+  if (game.auction.turn === 0) {
+    const controls = document.createElement('div'); controls.className='bid-controls';
+    getActions(0).forEach((item) => {
+      if (item.kind === 'pass' || item.kind === 'ask' || item.kind === 'join' || item.kind === 'misery' ||
+          item.kind === 'joinMisery' || item.kind === 'joinOpenMisery' || item.kind === 'openMisery' ||
+          item.kind === 'solo' || item.kind === 'soloSlim') {
+        controls.append(button(item.label, item.kind, 0));
+      } else if (item.kind.startsWith('abondance')) controls.append(button(item.label, item.kind, item.suit));
+    });
+    panel.append(controls);
+  } else {
+    const thinking = document.createElement('p'); thinking.className='muted'; thinking.textContent = `${playerName(game.auction.turn)} is deciding…`; panel.append(thinking);
+  }
+}
+function button(label, kind, value) {
+  const b=document.createElement('button'); b.textContent=label; b.dataset.auction='bid'; b.dataset.kind=kind;
+  b.dataset.player='0'; b.dataset.suit=String(value ?? 0); return b;
 }
 function render() {
-  $('#score').innerHTML = `<span><strong>You + North</strong> ${game.match[0]}</span><span class="score-separator">·</span><span><strong>West + East</strong> ${game.match[1]}</span><span class="muted">Hand tricks ${game.tricks[0]}–${game.tricks[1]}</span><span class="muted">First to ${TARGET} · Hand ${Math.max(1, game.handNumber)}</span><span class="muted">Trump ${SUITS[game.trump]}</span>`;
-  for (let p = 0; p < 4; p++) {
-    const seat = $(`#seat-${p}`);
-    const turnLabel = game.phase === 'play' && game.turn === p ? '<span class="turn-mark"> · Playing</span>' : '';
-    const dealerLabel = game.dealer === p ? '<span class="dealer-mark"> · Dealer</span>' : '';
-    const count = game.hands[p].length;
-    const cards = p === 0 ? '' : `<div class="backs" aria-label="${count} cards remaining">${Array.from({ length: count }, () => '<i class="back-card"></i>').join('')}</div>`;
-    seat.innerHTML = `<strong>${playerName(p)}</strong>${turnLabel}${dealerLabel}<div class="team">${p % 2 === 0 ? 'Your team' : 'Opponents'} · ${count} cards</div>${cards}`;
+  $('#score').innerHTML = game.scores.map((value,p)=>`<span><strong>${playerName(p)}</strong> ${value>0?'+':''}${value}</span>`).join('<span class="score-separator">·</span>');
+  renderTrump();
+  for (let p=0;p<4;p++) {
+    const seat=$(`#seat-${p}`);
+    const count=game.hands[p]?.length ?? 0;
+    const turn=(game.phase==='play' && game.turn===p) || (game.phase==='bidding' && game.auction.turn===p);
+    const dealer=game.dealer===p;
+    const team=game.contract && teamPlayers(game.contract).includes(p) ? ' · Contract' : '';
+    seat.replaceChildren();
+    const label=document.createElement('strong'); label.textContent=playerName(p); seat.append(label);
+    const badges=document.createElement('div'); badges.className='team'; badges.textContent=`${dealer?'Dealer · ':''}${turn?'To act':''}${team} · ${count} cards`; seat.append(badges);
+    if (p!==0) {
+      const backs=document.createElement('div'); backs.className='backs';
+      const expose=game.contract?.kind==='openMisery' && teamPlayers(game.contract).includes(p) && (game.tricks.reduce((a,b)=>a+b,0)>0 || game.lastTrick);
+      for (const id of game.hands[p]) {
+        if (expose) { const card=createCardElement(id); card.classList.add('face-up','mini-open'); backs.append(card); }
+        else { const back=document.createElement('i'); back.className='back-card'; backs.append(back); }
+      }
+      seat.append(backs);
+    }
   }
-  const trick = $('#trick');
-  trick.replaceChildren();
-  const visibleTrick = game.trick.length ? game.trick : (game.lastTrick?.cards || []);
-  const trickWinner = currentWinner(visibleTrick);
-  for (const played of visibleTrick) {
-    const p = played.player;
-    const cell = document.createElement('div');
-    cell.className = 'played';
-    cell.dataset.player = String(p);
-    if (trickWinner?.player === p) cell.classList.add('winning');
-    const label = document.createElement('span');
-    label.className = 'play-label';
-    label.textContent = playerName(p).split(' · ')[0];
-    const card = createCardElement(played.id);
-    card.classList.add('face-up');
-    cell.append(label, card);
-    trick.append(cell);
+  const trick=$('#trick'); trick.replaceChildren();
+  const visible=game.trick.length?game.trick:(game.lastTrick?.cards||[]);
+  const winner=currentWinner(visible);
+  for (const play of visible) {
+    const cell=document.createElement('div'); cell.className='played'; cell.dataset.player=String(play.player);
+    if (winner?.player===play.player) cell.classList.add('winning');
+    const label=document.createElement('span'); label.className='play-label'; label.textContent=playerName(play.player).split(' · ')[0];
+    const card=createCardElement(play.id); card.classList.add('face-up'); cell.append(label,card); trick.append(cell);
   }
-  const hand = $('#hand');
-  hand.replaceChildren();
-  const options = new Set(game.phase === 'play' && game.turn === 0 ? legalCards(0) : []);
-  for (const id of game.hands[0]) {
-    const card = createCardElement(id);
-    card.classList.add('face-up');
-    card.tabIndex = 0;
-    card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', cardName(id) + (options.has(id) ? '' : ', must follow suit'));
-    if (!options.has(id)) card.classList.add('illegal');
-    card.addEventListener('click', () => playCard(0, id));
-    card.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); playCard(0, id); } });
+  const hand=$('#hand'); hand.replaceChildren();
+  for (const id of game.hands[0]||[]) {
+    const card=createCardElement(id); card.classList.add('face-up'); card.tabIndex=0; card.setAttribute('role','button');
+    const legal=game.phase==='play'&&game.turn===0&&legalCards(0).includes(id);
+    card.setAttribute('aria-label',cardName(id)+(legal?'':' · not playable now'));
+    if (game.phase==='play'&&!legal) card.classList.add('illegal');
+    card.addEventListener('click',()=>playCard(0,id));
+    card.addEventListener('keydown',(event)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();playCard(0,id);}});
     hand.append(card);
   }
-  const status = $('#status');
-  if (game.phase === 'handEnd') status.textContent = `Hand ${game.handNumber}: ${game.tricks[0]}–${game.tricks[1]} tricks. ${game.handPoints[0] ? 'Your team scores ' + game.handPoints[0] + '.' : game.handPoints[1] ? 'The opponents score ' + game.handPoints[1] + '.' : 'No points this hand.'} Dealer passes clockwise.`;
-  else if (game.phase === 'matchEnd') status.textContent = game.match[0] >= TARGET ? 'You and North win the match!' : 'West and East win the match.';
-  else if (game.phase === 'setup') status.textContent = 'Trump is revealed. Choose your partner to begin.';
-  else if (game.phase === 'play' && game.turn === 0) status.textContent = game.trick.length ? 'Your turn. Follow suit if you can.' : 'Your lead. Choose a card.';
-  else if (game.phase === 'play') status.textContent = 'Bots are playing… Follow suit when it is your turn.';
-  else status.textContent = 'Start a match to play.';
-  $('#next-hand').hidden = game.phase !== 'handEnd';
-  $('#next-hand').textContent = 'Next hand';
+  const status=$('#status');
+  if (game.phase==='announce') status.textContent=game.troelCall? `${playerName(game.troelCall.bidder)} must announce ${game.troelCall.kind==='troela'?'Troela':'Troel'}.`:'All cards are dealt; inspect your hand and the turned trump card.';
+  else if (game.phase==='bidding') status.textContent=game.auction.turn===0?'Your bid. Choose a contract or pass.':`${playerName(game.auction.turn)} is bidding.`;
+  else if (game.phase==='askDecision') status.textContent='Your ask has no partner; choose Solo 5 or pass the deal.';
+  else if (game.phase==='play') status.textContent=game.turn===0?(game.trick.length?'Your turn. Follow suit when possible.':'Your lead.'):`${playerName(game.turn)} is playing…`;
+  else if (game.phase==='handEnd') status.textContent=`Hand complete · ${contractLabel(game.contract)}. ${describeHandScore()}`;
+  else if (game.phase==='matchEnd') status.textContent=game.scores[0]>=Math.max(...game.scores.slice(1))?'You win!':'Match complete.';
+  else status.textContent='Everyone passed. Redealing…';
+  renderAuction();
+  $('#next-hand').hidden=game.phase!=='handEnd';
 }
-$('#menu-button').textContent = 'Menu';
-if (!game) {
-  game = { match: [0,0], dealer: 0, handNumber: 0, phase: 'menu', hands: [[],[],[],[]], trump: 0, turn: 0, leader: 0, trick: [], tricks: [0,0], lastTrick: null, seed: 0 };
+function describeHandScore() {
+  const delta=game.handPoints||[0,0,0,0];
+  return delta.map((n,p)=>n?`${playerName(p)} ${n>0?'+':''}${n}`:'').filter(Boolean).join(' · ') || 'No points.';
 }
+$('#menu-button').textContent='Menu';
+$('#menu-button').addEventListener('click',()=>$('#home').hidden?showMenu():hideMenu());
+if (!game) game=makeEmptyMatch();
 render();
 renderMenu();
