@@ -21,7 +21,7 @@ function readSave() {
       !Array.isArray(saved.hands) || saved.hands.length !== 4) return null;
     const played = [...saved.hands.flat(), ...(saved.trick || []).map((p) => p.id)];
     const won = (saved.tricks || [0, 0, 0, 0]).reduce((a, b) => a + b, 0);
-    if (played.length !== 52 - won * 4 - (saved.trick?.length || 0) ||
+    if (played.length !== 52 - won * 4 ||
       new Set(played).size !== played.length ||
       !played.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
     if (saved.troelRevealed === undefined) {
