@@ -18,9 +18,14 @@
 .back-card { width:20px; height:36px; margin-left:-12px; border:1px solid var(--gold-2); border-radius:4px; background:repeating-linear-gradient(45deg,#c9a24a33 0 1px,transparent 1px 5px),#15130d; box-shadow:inset 0 0 0 2px #0b0b0d,inset 0 0 0 3px #c9a24a77; }
 .back-card:first-child { margin-left:0; }
 .north{grid-area:north}.west{grid-area:west}.east{grid-area:east}.south{grid-area:south}
-.trick { grid-area:trick; width:100%;height:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;align-items:center;justify-items:center; }
-.played { position:relative; width:clamp(43px,8vw,68px); height:clamp(62px,11vw,96px); }
+.trick { grid-area:trick; position:relative; width:100%;height:100%;display:block; }
+.played { position:absolute; width:clamp(43px,8vw,68px); height:clamp(62px,11vw,96px); --card-w:68px; --card-h:96px; }
+.played[data-player="0"] { left:50%; bottom:0; transform:translateX(-50%); }
+.played[data-player="2"] { left:50%; top:0; transform:translateX(-50%); }
+.played[data-player="1"] { left:0; top:50%; transform:translateY(-50%); }
+.played[data-player="3"] { right:0; top:50%; transform:translateY(-50%); }
 .played .card { position:relative; transform:none; width:100%;height:100%;font-size:clamp(11px,2.1vw,17px); }
+.played.winning .card { filter:drop-shadow(0 0 9px var(--gold-3)); }
 .play-label { position:absolute;z-index:3;top:-18px;left:50%;transform:translateX(-50%);white-space:nowrap;color:var(--gold-3);font-size:11px; }
 .status { min-height:20px;margin:6px auto 0;text-align:center;color:#cfc6ad; }
 #hand { display:flex;align-items:flex-end;justify-content:center;flex-wrap:nowrap;overflow-x:auto;min-height:clamp(102px,19vh,145px);width:min(900px,100%);margin:2px auto 0;padding:12px 10px 8px; }
@@ -45,3 +50,9 @@
 .turn-mark { color:var(--gold-3); font-size:11px; }
 .dealer-mark { color:#b6ad98; font-size:10px; }
 #hand .card { touch-action:manipulation; }
+
+#deal-reveal { min-height:0; }
+.revealed-card { display:flex; flex-direction:column; align-items:center; gap:4px; margin:4px auto 10px; color:var(--gold-3); font:600 13px var(--sans); }
+.revealed-card .card { position:relative; left:auto; top:auto; width:64px; height:90px; font-size:17px; --card-w:64px; --card-h:90px; }
+.partner-picked { margin:6px 0; color:#cfc6ad; line-height:1.45; }
+.home-menu [data-action="partner"] { padding:9px; }
