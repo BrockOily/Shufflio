@@ -3,23 +3,10 @@
 A hub of browser card games. Plain HTML, CSS and JavaScript (ES modules): no build step, no dependencies,
 hostable on GitHub Pages. The first game is **Patience** (Klondike solitaire).
 
-## Run it
+Try it here: https://brockoily.github.io/Shufflio/
 
-Browsers block ES modules on `file://`, so serve the folder:
 
-```
-python3 -m http.server 8000      # or: npm start
-```
 
-then open http://localhost:8000. Run the tests with `npm test` (Node 18+, no installs needed).
-
-## Host it on GitHub Pages
-
-1. Push this folder to a GitHub repository (the `.nojekyll` file stays).
-2. Settings, Pages, "Deploy from a branch", branch `main`, folder `/ (root)`.
-3. The hub is at `https://<you>.github.io/<repo>/` and Patience at `/games/solitaire/`.
-
-All links are relative, so it works from a repo sub-path.
 
 ## Structure
 
