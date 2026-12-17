@@ -1,0 +1,223 @@
+/* Shared look and feel: black and gold. Tokens first, then reusable components. */
+
+:root {
+  --bg: #0b0b0d;
+  --ink: #f6f1e3;
+  --ink-dark: #15151a;
+  --crimson: #9b1c2c;
+  --gold-1: #8a6a1f;
+  --gold-2: #c9a24a;
+  --gold-3: #f0d98a;
+  --gold: linear-gradient(135deg, #8a6a1f, #f0d98a 45%, #c9a24a 62%, #8a6a1f);
+  --serif: "Cormorant Garamond", Georgia, serif;
+  --sans: Inter, system-ui, sans-serif;
+  color-scheme: dark;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ink);
+  font: 14px var(--sans);
+  user-select: none;
+  -webkit-user-select: none;
+  background: radial-gradient(ellipse at 50% 35%, #1c1c21, #0b0b0d 70%);
+}
+
+:focus-visible { outline: 2px solid var(--gold-3); outline-offset: 2px; }
+
+/* Animated background canvas (shared/fx/background.js) */
+#background {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ---------- Buttons and text ---------- */
+button {
+  background: linear-gradient(#26262b, #121215);
+  color: var(--gold-3);
+  border: 1px solid var(--gold-2);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font: 600 13px var(--sans);
+  cursor: pointer;
+}
+button:hover, button.on { background: var(--gold); color: #111; }
+button.danger { border-color: #c0394d; color: #ff8a98; }
+
+h1, h2 { margin: 0; font-family: var(--serif); }
+h2 { margin-bottom: 10px; font-size: 26px; color: var(--gold-3); }
+small, .muted { color: #a99f86; }
+
+.gold-text {
+  background: var(--gold);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+td, th { padding: 5px 6px; text-align: left; border-bottom: 1px solid #c9a24a33; }
+th { color: var(--gold-2); }
+
+input {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--gold-1);
+  border-radius: 6px;
+  padding: 6px;
+  margin-left: 6px;
+  font: inherit;
+}
+
+/* ---------- App header and HUD ---------- */
+.app-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 12px;
+  border-bottom: 1px solid transparent;
+  border-image: var(--gold) 1;
+}
+.app-title { font-size: 24px; letter-spacing: 0.04em; }
+.hud { display: flex; flex: 1; gap: 14px; color: #cfc6ad; }
+.hud b { margin-left: 3px; color: var(--gold-3); font-weight: 600; }
+.app-header nav { display: flex; gap: 6px; }
+
+/* The playing area below the header */
+.stage { position: relative; z-index: 1; flex: 1; min-height: 0; }
+
+/* ---------- Home screen ---------- */
+.home-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: radial-gradient(ellipse at 50% 40%, #211e1699, #0b0b0d55 70%);
+}
+.home-screen[hidden] { display: none; }
+.home-screen::before {
+  content: "";
+  position: absolute;
+  inset: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--gold-2);
+  box-shadow: inset 0 0 0 5px var(--bg), inset 0 0 0 6px #c9a24a66;
+  pointer-events: none;
+}
+.home-screen h1 { margin: 4px 0 0; font-size: clamp(46px, 14vw, 88px); line-height: 1; }
+.home-suits { margin-right: -0.6em; color: var(--gold-2); font: 22px var(--serif); letter-spacing: 0.6em; }
+.home-rule { width: min(260px, 60vw); height: 1px; margin: 8px 0; background: var(--gold); }
+.home-tagline { margin: 0 0 14px; color: #a99f86; font: italic 19px var(--serif); }
+.home-menu { display: flex; flex-direction: column; gap: 8px; width: min(280px, 76vw); }
+.home-menu button, .home-menu a.button { padding: 11px; font-size: 15px; text-align: center; }
+a.button {
+  display: block;
+  padding: 7px 12px;
+  border: 1px solid var(--gold-2);
+  border-radius: 8px;
+  background: linear-gradient(#26262b, #121215);
+  color: var(--gold-3);
+  font: 600 13px var(--sans);
+  text-decoration: none;
+}
+a.button:hover { background: var(--gold); color: #111; }
+/* While the home screen is open, hide the game chrome behind it. */
+.home-open .app-header, .home-open .stage { visibility: hidden; }
+
+/* ---------- Panels (modal dialogs) ---------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: #000b;
+}
+.modal.show { display: flex; }
+.modal.clear { background: #0005; }
+.panel {
+  width: min(430px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--gold-2);
+  border-radius: 12px;
+  background: linear-gradient(#1b1b20, #0e0e11);
+  box-shadow: 0 0 0 4px var(--bg), 0 0 0 5px var(--gold-1), 0 24px 60px #000;
+}
+
+/* ---------- Toast and tooltip ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 3000;
+  display: none;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border: 1px solid var(--gold-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--gold-3);
+}
+.tooltip {
+  position: fixed;
+  z-index: 4000;
+  display: none;
+  max-width: 230px;
+  padding: 7px 10px;
+  border: 1px solid var(--gold-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 12.5px/1.4 var(--sans);
+  box-shadow: 0 6px 20px #000c, 0 0 0 3px var(--bg);
+  pointer-events: none;
+}
+
+/* ---------- Debug mode (page address ends in #debug) ---------- */
+.debug-ribbon {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3500;
+  box-sizing: border-box;
+  padding: calc(3px + env(safe-area-inset-top, 0px)) 8px 3px;
+  background: var(--crimson);
+  color: #fff;
+  font: 700 11px var(--sans);
+  letter-spacing: 0.12em;
+  text-align: center;
+  pointer-events: none;
+}
+.debug-ribbon[hidden] { display: none; }
+body.debug::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 3400;
+  border: 3px solid var(--crimson);
+  pointer-events: none;
+}
+body.debug .app-header { margin-top: 20px; }

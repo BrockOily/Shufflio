@@ -1,0 +1,46 @@
+/* Solitaire-specific layout. Colours, cards and panels come from the shared stylesheets. */
+
+#board {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none; /* we handle drags ourselves */
+  transition: filter 0.25s;
+}
+#board.blurred { filter: blur(16px) brightness(0.45); }
+
+/* Pause overlay sits over the blurred board */
+.pause-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.pause-overlay[hidden] { display: none; }
+.pause-overlay h2 { margin: 0; font-size: 44px; }
+.pause-overlay button { padding: 11px 34px; font-size: 16px; }
+
+/* "Solve" pops up when the game can be finished automatically */
+.solve-button {
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  z-index: 6;
+  transform: translateX(-50%);
+  padding: 14px 44px;
+  border-radius: 12px;
+  background: var(--gold);
+  color: #111;
+  font: 700 20px var(--serif);
+  letter-spacing: 0.06em;
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--gold-2), 0 12px 40px #000c, 0 0 36px #c9a24a66;
+  animation: pop 0.5s cubic-bezier(0.2, 1.5, 0.35, 1);
+}
+.solve-button[hidden] { display: none; }
+@keyframes pop {
+  from { transform: translateX(-50%) scale(0.3); opacity: 0; }
+}

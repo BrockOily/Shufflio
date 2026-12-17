@@ -1,0 +1,128 @@
+/* Cards, pile outlines and card states. Sized from --card-w / --card-h, which CardTable sets. */
+
+.slot {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #c9a24a66;
+  border-radius: calc(var(--card-w) * 0.08);
+  background: #ffffff06;
+  color: #c9a24a99;
+  font: calc(var(--card-w) * 0.4) var(--serif);
+}
+
+.card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--card-w);
+  height: var(--card-h);
+  font-size: calc(var(--card-w) * 0.26);
+  perspective: 700px;
+  will-change: transform;
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Flip: the inner element rotates; the face is shown when .face-up is set. */
+.card-inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.36s;
+}
+.card:not(.face-up) .card-inner { transform: rotateY(180deg); }
+
+.card-face,
+.card-back {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-radius: calc(var(--card-w) * 0.08);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.card-face {
+  background: linear-gradient(160deg, #fffdf4, #eee3c8);
+  border: 1px solid var(--gold-2);
+  color: var(--ink-dark);
+  font-family: var(--serif);
+  box-shadow: 0 2px 6px #000b, inset 0 0 0 3px #fffdf4, inset 0 0 0 4px #c9a24a66;
+}
+.card-face.red { color: var(--crimson); }
+
+.corner {
+  position: absolute;
+  left: 7%;
+  top: 5%;
+  line-height: 1;
+  font-weight: 700;
+  text-align: center;
+}
+.corner-end {
+  left: auto;
+  right: 7%;
+  top: auto;
+  bottom: 5%;
+  transform: rotate(180deg);
+}
+
+.card-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.7em;
+}
+.card-center.court-center { font-size: 1em; }
+.court { width: 44%; height: 72%; display: block; }
+
+.card-back {
+  transform: rotateY(180deg);
+  border: 1px solid var(--gold-2);
+  background:
+    repeating-linear-gradient(45deg, #c9a24a2e 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, #c9a24a2e 0 1px, transparent 1px 7px),
+    radial-gradient(#221d10, #0b0b0d);
+  box-shadow: 0 2px 6px #000b, inset 0 0 0 4px #0b0b0d, inset 0 0 0 5px #c9a24a;
+}
+.card-back::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1px solid var(--gold-3);
+  background: #0b0b0d;
+}
+
+/* States */
+.card.selected { filter: drop-shadow(0 0 7px var(--gold-3)); }
+.card.dragging { transition: none !important; }
+.fx { pointer-events: none; }
+
+.hint { animation: card-pulse 0.6s 3; }
+@keyframes card-pulse {
+  50% { filter: drop-shadow(0 0 14px var(--gold-3)) brightness(1.2); }
+}
+
+/* Empty pile outlines glow instead (a drop-shadow on a transparent box is invisible). */
+.slot.hint { animation: slot-pulse 0.6s 3; }
+@keyframes slot-pulse {
+  50% {
+    border-color: #f0d98a;
+    background: #f0d98a38;
+    color: #f0d98a;
+    box-shadow: 0 0 22px 5px #f0d98acc, inset 0 0 16px #f0d98a77;
+    transform: scale(1.04);
+  }
+}
+
+/* "Animations off": make every transition effectively instant. */
+.reduced-motion .card,
+.reduced-motion .card-inner { transition-duration: 0.01s !important; }

@@ -1,0 +1,16 @@
+body { overflow: auto; align-items: center; }
+.hub { position: relative; z-index: 1; width: min(900px, 92vw); padding: 48px 0; text-align: center; }
+.hub h1 { font-size: clamp(44px, 10vw, 76px); line-height: 1; }
+.hub-tagline { margin: 10px 0 34px; color: #a99f86; font: italic 20px var(--serif); }
+.game-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+.game-card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 18px;
+  border: 1px solid var(--gold-2); border-radius: 12px; color: var(--ink); text-decoration: none;
+  background: linear-gradient(#1b1b20, #0e0e11); box-shadow: 0 0 0 4px var(--bg), 0 0 0 5px var(--gold-1);
+}
+.game-card h2 { margin: 0; }
+.game-card p { margin: 0; color: #cfc6ad; }
+.game-suits { color: var(--gold-2); font: 28px var(--serif); letter-spacing: 0.3em; }
+.game-play { margin-top: 10px; padding: 7px 26px; border: 1px solid var(--gold-2); border-radius: 8px; color: var(--gold-3); font-weight: 600; }
+a.game-card:hover .game-play { background: var(--gold); color: #111; }
+.coming-soon { opacity: 0.55; }

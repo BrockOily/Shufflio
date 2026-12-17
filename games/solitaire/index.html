@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Patience</title>
+  <meta name="description" content="Patience: classic Klondike solitaire in black and gold, with hints, solvable deals, daily deals and personal records.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../shared/ui/theme.css">
+  <link rel="stylesheet" href="../../shared/cards/cards.css">
+  <link rel="stylesheet" href="solitaire.css">
+</head>
+<body>
+  <canvas id="background" aria-hidden="true"></canvas>
+
+  <header class="app-header">
+    <h1 class="app-title gold-text">Patience</h1>
+    <div class="hud">
+      <span>Score<b id="hud-score">0</b></span>
+      <span>Time<b id="hud-time">0:00</b></span>
+      <span>Moves<b id="hud-moves">0</b></span>
+      <span>Hints<b id="hud-hints">0</b></span>
+    </div>
+    <nav>
+      <button data-do="undo" data-tip="Take back your last move. Unlimited. Shortcut: U">Undo</button>
+      <button data-do="hint" data-tip="Highlights one useful move. Shortcut: H">Hint</button>
+      <button data-do="pause" data-tip="Pause the timer and hide the board. Shortcut: P">Pause</button>
+      <button data-do="menu" data-tip="New deals, settings, records and statistics">Menu</button>
+    </nav>
+  </header>
+
+  <div class="stage">
+    <main id="board"></main>
+    <button id="solve-button" class="solve-button" data-do="solve" hidden>Solve</button>
+    <div id="pause-overlay" class="pause-overlay" hidden>
+      <h2>Paused</h2>
+      <button id="resume-button" data-do="unpause">Resume</button>
+      <small>The timer is stopped. Press P to resume.</small>
+    </div>
+  </div>
+
+  <div id="home" class="home-screen" hidden>
+    <div class="home-suits">♠♥♦♣</div>
+    <h1 class="gold-text">Patience</h1>
+    <div class="home-rule"></div>
+    <p class="home-tagline">Classic Klondike solitaire</p>
+    <div class="home-menu">
+      <button id="home-continue" data-do="resume" data-tip="Return to your unfinished game" hidden>Continue</button>
+      <button data-do="new" data-tip="Start a fresh, randomly shuffled deal">New game</button>
+      <button data-do="daily" data-tip="Today’s shared deal. The card order is the same all day, so you can retry it or compare with friends">Daily deal</button>
+      <button data-do="leaderboard" data-tip="Your personal top 10 wins for each mode">Records</button>
+      <button data-do="stats" data-tip="Games played, win rate and streaks">Statistics</button>
+      <button data-do="menu" data-tip="Draw mode, scoring, your name and animations">Settings</button>
+      <a class="button" href="../../index.html">All games</a>
+    </div>
+  </div>
+
+  <div id="modal" class="modal"><div id="panel" class="panel"></div></div>
+  <div id="toast" class="toast"></div>
+  <div id="tooltip" class="tooltip"></div>
+  <div id="debug-ribbon" class="debug-ribbon" hidden>DEBUG MODE · SCORES, STATS AND RECORDS ARE NOT COUNTED</div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
