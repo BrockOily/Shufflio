@@ -1,4 +1,4 @@
-# Card Hub
+# Shufflio
 
 A hub of browser card games. Plain HTML, CSS and JavaScript (ES modules): no build step, no dependencies,
 hostable on GitHub Pages. The first game is **Patience** (Klondike solitaire).
@@ -49,7 +49,7 @@ Rule of thumb: **rules know nothing about the screen; the view knows nothing abo
 1. Create `games/<name>/` with an `index.html` that loads `shared/ui/theme.css` and `shared/cards/cards.css`.
 2. Reuse the shared pieces: `deck.js` for cards, `CardTable` to place them, `CardPointerController` for
    drag/tap/double-tap (you only supply hooks: `locate`, `grabIds`, `pileAt`, `drop`, ...),
-   `createStore('cardhub.<name>.')` for saving, `PanelHost`, `createActions`, `playWinCascade`.
+   `createStore('shufflio.<name>.')` for saving, `PanelHost`, `createActions`, `playWinCascade`.
 3. Write the game's rules as pure functions, a view that calls `table.place(id, x, y, z, faceUp)`,
    and a small controller. `games/solitaire/` is the worked example.
 4. Add an entry to `hub/games.js`.
@@ -61,5 +61,5 @@ tools: jump to a staged endgame, solve it, instant win, replay the finish animat
 
 ## Notes
 
-- Saved data is namespaced per game (`cardhub.solitaire.*`) and lives only in the player's browser.
+- Saved data is namespaced per game (`shufflio.solitaire.*`) and lives only in the player's browser.
 - Saves from the earlier single-file version of Patience are not read by this version.
