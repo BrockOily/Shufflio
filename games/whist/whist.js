@@ -308,7 +308,7 @@ function contractLabel(contract) {
   if (contract.kind === 'misery') return 'Misery';
   if (contract.kind === 'openMisery') return 'Open Misery';
   if (contract.kind === 'soloSlim') return 'Solo Slim';
-  if (contract.kind === 'solo') return `Solo ${SUITS[contract.trump]}`;
+  if (contract.kind === 'solo') return contract.trump == null ? 'Solo without trump' : `Solo ${SUITS[contract.trump]}`;
   return contract.kind === 'troela' ? 'Troela' : 'Troel';
 }
 function afterBid(player) {
