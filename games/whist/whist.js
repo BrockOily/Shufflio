@@ -1,8 +1,234 @@
-import {createDeck,SUITS,rankOf,suitOf,cardName} from '../../shared/cards/deck.js';import{shuffle}from'../../shared/core/rng.js';import{createCardElement}from'../../shared/cards/card-element.js';import{startBackground}from'../../shared/fx/background.js';
-startBackground(document.querySelector('#background'));const names=['You','South','Partner','North'];let hands,scores=[0,0],trump,turn,leader,trick,round;const $=s=>document.querySelector(s),rank=id=>rankOf(id)===0?13:rankOf(id),team=p=>p%2===0?0:1;
-function deal(){let d=shuffle(createDeck(),Math.random()*1e9|0);hands=Array.from({length:4},(_,i)=>d.slice(i*13,i*13+13));hands.forEach(h=>h.sort((a,b)=>suitOf(a)-suitOf(b)||rank(b)-rank(a)));trump=suitOf(hands[0][0]);turn=leader=0;trick=[];round=0;render()}
-function legal(p,id){let lead=trick[0]?.suit;return !lead||suitOf(id)===lead||!hands[p].some(x=>suitOf(x)===lead)}
-function play(p,id){if(p!==turn||!legal(p,id))return;hands[p].splice(hands[p].indexOf(id),1);trick.push({p,id,suit:suitOf(id)});turn=(turn+1)%4;render();if(trick.length===4)setTimeout(resolve,750);else if(turn!==0)setTimeout(bot,550)}
-function bot(){if(turn===0)return;let a=hands[turn].filter(id=>legal(turn,id));play(turn,a[Math.random()*a.length|0])}
-function resolve(){let w=trick.reduce((a,b)=>{let x=suitOf(a.id),y=suitOf(b.id);return(y===trump&&x!==trump)||(y===x&&rank(b.id)>rank(a.id))?b:a});scores[team(w.p)]++;round++;leader=turn=w.p;trick=[];if(round===13){let t=scores[0]-6,o=scores[1]-6;if(t>0)scores[0]=6+t;if(o>0)scores[1]=6+o;$('#status').textContent=(t>o?'You and Partner':'North and South')+' win hand · '+scores[0]+'–'+scores[1]+' tricks. New hand to play again.'}render();if(turn!==0&&round<13)setTimeout(bot,550)}
-function render(){$('#score').textContent='You & Partner '+scores[0]+' — North & South '+scores[1]+' · Trump '+SUITS[trump];$('#table').innerHTML=names.map((n,p)=>'<section class="seat"><b>'+n+'</b><div>'+(p===0?'':hands[p].length+' cards')+'</div><div class="play">'+(trick.find(t=>t.p===p)?cardName(trick.find(t=>t.p===p).id):'')+'</div></section>').join('');let el=$('#hand');el.replaceChildren();hands[0].forEach(id=>{let c=createCardElement(id);c.classList.add('face-up');c.onclick=()=>play(0,id);el.append(c)})}$('#new').onclick=deal;deal();
+import { createDeck, SUITS, rankOf, suitOf, cardName } from '../../shared/cards/deck.js';
+import { shuffle, randomSeed, mulberry32 } from '../../shared/core/rng.js';
+import { createCardElement } from '../../shared/cards/card-element.js';
+import { startBackground } from '../../shared/fx/background.js';
+
+const SAVE_KEY = 'shufflio.whist.v1';
+const TARGET = 7;
+const TEAM_NAMES = ['You + North', 'West + East'];
+const PLAYER_NAMES = ['You · South', 'West · Bot', 'North · Partner Bot', 'East · Bot'];
+const $ = (selector) => document.querySelector(selector);
+let game = readSave();
+let botTimer = null;
+let resolveTimer = null;
+let locked = false;
+startBackground($('#background'));
+
+function readSave() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!saved || !Array.isArray(saved.match) || saved.match.length !== 2 ||
+      !Array.isArray(saved.hands) || saved.hands.length !== 4) return null;
+    const ids = [...saved.hands.flat(), ...(saved.trick || []).map((p) => p.id)];
+    if (ids.length !== 52 || new Set(ids).size !== 52 || !ids.every((id) => Number.isInteger(id) && id >= 0 && id < 52)) return null;
+    return saved;
+  } catch { return null; }
+}
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(game)); } catch {} }
+function team(player) { return player % 2; }
+function rank(id) { return rankOf(id) === 0 ? 13 : rankOf(id); }
+function clearTimers() { clearTimeout(botTimer); clearTimeout(resolveTimer); botTimer = resolveTimer = null; }
+function newMatch() {
+  clearTimers();
+  game = { match: [0, 0], dealer: randomSeed() % 4, handNumber: 0, phase: 'menu', hands: [[], [], [], []], trump: 0, turn: 0, leader: 0, trick: [], tricks: [0, 0], lastTrick: null, seed: randomSeed() };
+  dealHand();
+  hideMenu();
+}
+function dealHand() {
+  clearTimers();
+  game.handNumber++;
+  game.seed = randomSeed();
+  const deck = shuffle(createDeck(), mulberry32(game.seed));
+  game.hands = [[], [], [], []];
+  for (let i = 0; i < deck.length; i++) game.hands[(game.dealer + 1 + i) % 4].push(deck[i]);
+  // The final card dealt belongs to the dealer and its suit is trump for this hand.
+  game.trump = suitOf(game.hands[game.dealer][12]);
+  game.hands.forEach((hand) => hand.sort((a, b) => suitOf(a) - suitOf(b) || rank(b) - rank(a)));
+  game.tricks = [0, 0];
+  game.trick = [];
+  game.lastTrick = null;
+  game.leader = (game.dealer + 1) % 4;
+  game.turn = game.leader;
+  game.phase = 'play';
+  locked = false;
+  persist();
+  render();
+  scheduleBot();
+}
+function nextHand() {
+  if (game.phase !== 'handEnd') return;
+  game.dealer = (game.dealer + 1) % 4;
+  dealHand();
+}
+function nextMatch() { newMatch(); }
+function hideMenu() { $('#home').hidden = true; document.body.classList.remove('home-open'); }
+function showMenu() {
+  clearTimers();
+  $('#home').hidden = false;
+  document.body.classList.add('home-open');
+  renderMenu();
+}
+function renderMenu(rules = false) {
+  const menu = $('#home-menu');
+  const matchOver = game.phase === 'matchEnd';
+  $('#home-title').textContent = matchOver ? (game.match[0] >= TARGET ? 'You Win' : 'The Bots Win') : rules ? 'How to Play' : 'Whist';
+  $('#home-tagline').textContent = matchOver ? `Final score · ${game.match[0]}–${game.match[1]}` : rules ? 'Classic partnership Whist' : 'Classic partnership Whist · first to 7';
+  if (rules) {
+    menu.innerHTML = `<div class="rules-copy">
+      <h2>Deal and teams</h2><p>Four players use a standard 52-card deck. You and North are partners; West and East are the opposing team. Each receives 13 cards. The dealer's final card sets trump, and the player to the dealer's left leads.</p>
+      <h2>Play a trick</h2><p>Play clockwise, one card each. Follow the suit led whenever possible; if you cannot follow suit, play any card. The highest trump wins, or if no trump was played, the highest card of the suit led wins. The trick winner leads next.</p>
+      <h2>Score the match</h2><p>There are 13 tricks per hand. The first six tricks are the book and score nothing. Each trick beyond six earns one point for its team. First team to 7 points wins. Dealers rotate clockwise. Honors are not scored.</p>
+      <p class="muted">Rank within each suit: A, K, Q, J, 10 down to 2.</p></div>
+      <button data-action="back">Back</button>`;
+    return;
+  }
+  const continueLabel = game.phase === 'menu' && game.handNumber ? 'Continue hand' : 'Continue';
+  const actions = [];
+  if (game.handNumber && game.phase !== 'matchEnd') actions.push(`<button data-action="continue">${continueLabel}</button>`);
+  actions.push(`<button data-action="new">${matchOver ? 'Rematch' : 'New match'}</button>`);
+  actions.push('<button data-action="rules">Rules</button>');
+  actions.push('<a class="button" href="../../index.html">All games</a>');
+  menu.innerHTML = actions.join('');
+}
+$('#home-menu').addEventListener('click', (event) => {
+  const action = event.target.closest('[data-action]')?.dataset.action;
+  if (action === 'continue') { hideMenu(); render(); scheduleBot(); }
+  else if (action === 'new') nextMatch();
+  else if (action === 'rules') renderMenu(true);
+  else if (action === 'back') renderMenu();
+});
+$('#menu-button').addEventListener('click', () => game.phase === 'play' && $('#home').hidden ? showMenu() : hideMenu());
+$('#next-hand').addEventListener('click', nextHand);
+$('#home').addEventListener('click', (event) => { if (event.target === $('#home')) return; });
+function currentWinner(plays) {
+  if (!plays.length) return null;
+  const leadSuit = plays[0].suit;
+  return plays.reduce((best, play) => {
+    const s = play.suit, bs = best.suit;
+    if (s === game.trump && bs !== game.trump) return play;
+    if (s === bs && rank(play.id) > rank(best.id)) return play;
+    return best;
+  });
+}
+function legalCards(player) {
+  const hand = game.hands[player];
+  if (!game.trick.length) return [...hand];
+  const led = game.trick[0].suit;
+  const following = hand.filter((id) => suitOf(id) === led);
+  return following.length ? following : [...hand];
+}
+function beats(play, best, led) {
+  if (play.suit === game.trump && best.suit !== game.trump) return true;
+  return play.suit === best.suit && rank(play.id) > rank(best.id);
+}
+function chooseBotCard(player) {
+  const options = legalCards(player);
+  const led = game.trick[0]?.suit;
+  const winner = currentWinner(game.trick);
+  const cheapest = (cards) => [...cards].sort((a, b) => rank(a) - rank(b))[0];
+  if (!winner) {
+    // Lead from a long suit; start with its highest card to press the advantage.
+    const counts = [0, 0, 0, 0];
+    game.hands[player].forEach((id) => counts[suitOf(id)]++);
+    const suit = [...new Set(options.map(suitOf))].sort((a, b) => counts[b] - counts[a] || (a === game.trump) - (b === game.trump))[0];
+    return [...options.filter((id) => suitOf(id) === suit)].sort((a, b) => rank(b) - rank(a))[0];
+  }
+  const winningOptions = options.filter((id) => beats({ id, suit: suitOf(id) }, winner, led));
+  if (team(winner.player) === team(player)) return cheapest(options.filter((id) => !winningOptions.includes(id)).length ? options.filter((id) => !winningOptions.includes(id)) : options);
+  return winningOptions.length ? cheapest(winningOptions) : cheapest(options);
+}
+function playCard(player, id) {
+  if (locked || game.phase !== 'play' || player !== game.turn || !legalCards(player).includes(id)) return;
+  const index = game.hands[player].indexOf(id);
+  game.hands[player].splice(index, 1);
+  game.trick.push({ player, id, suit: suitOf(id) });
+  game.turn = (game.turn + 1) % 4;
+  persist();
+  render();
+  if (game.trick.length === 4) {
+    locked = true;
+    const handNo = game.handNumber;
+    resolveTimer = setTimeout(() => { if (game.handNumber === handNo) resolveTrick(); }, 950);
+  } else scheduleBot();
+}
+function scheduleBot() {
+  clearTimeout(botTimer);
+  if (game.phase !== 'play' || game.turn === 0 || game.trick.length >= 4) return;
+  botTimer = setTimeout(() => playCard(game.turn, chooseBotCard(game.turn)), 650);
+}
+function resolveTrick() {
+  const winner = currentWinner(game.trick);
+  game.tricks[team(winner.player)]++;
+  game.lastTrick = { cards: game.trick, winner: winner.player };
+  game.leader = winner.player;
+  game.turn = winner.player;
+  game.trick = [];
+  locked = false;
+  const completed = game.hands.every((hand) => hand.length === 0);
+  if (completed) {
+    const points = [Math.max(0, game.tricks[0] - 6), Math.max(0, game.tricks[1] - 6)];
+    game.match[0] += points[0];
+    game.match[1] += points[1];
+    game.handPoints = points;
+    game.phase = Math.max(...game.match) >= TARGET ? 'matchEnd' : 'handEnd';
+  }
+  persist();
+  render();
+  if (game.phase === 'play') scheduleBot();
+  if (game.phase === 'matchEnd') showMenu();
+}
+function render() {
+  $('#score').innerHTML = `<span><strong>You + North</strong> ${game.match[0]}</span><span class="score-separator">·</span><span><strong>West + East</strong> ${game.match[1]}</span><span class="muted">First to ${TARGET} · Hand ${Math.max(1, game.handNumber)}</span><span class="muted">Trump ${SUITS[game.trump]}</span>`;
+  for (let p = 0; p < 4; p++) {
+    const seat = $(`#seat-${p}`);
+    const turnLabel = game.phase === 'play' && game.turn === p ? '<span class="turn-mark"> · Playing</span>' : '';
+    const dealerLabel = game.dealer === p ? '<span class="dealer-mark"> · Dealer</span>' : '';
+    const count = game.hands[p].length;
+    const cards = p === 0 ? '' : `<div class="backs" aria-label="${count} cards remaining">${Array.from({ length: count }, () => '<i class="back-card"></i>').join('')}</div>`;
+    seat.innerHTML = `<strong>${PLAYER_NAMES[p]}</strong>${turnLabel}${dealerLabel}<div class="team">${p % 2 === 0 ? 'Your team' : 'Opponents'} · ${count} cards</div>${cards}`;
+  }
+  const trick = $('#trick');
+  trick.replaceChildren();
+  for (let p = 0; p < 4; p++) {
+    const played = game.trick.find((item) => item.player === p);
+    const cell = document.createElement('div');
+    if (played) {
+      cell.className = 'played';
+      const label = document.createElement('span');
+      label.className = 'play-label';
+      label.textContent = PLAYER_NAMES[p].split(' · ')[0];
+      const card = createCardElement(played.id);
+      card.classList.add('face-up');
+      cell.append(label, card);
+    }
+    trick.append(cell);
+  }
+  const hand = $('#hand');
+  hand.replaceChildren();
+  const options = new Set(game.phase === 'play' && game.turn === 0 ? legalCards(0) : []);
+  for (const id of game.hands[0]) {
+    const card = createCardElement(id);
+    card.classList.add('face-up');
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', cardName(id) + (options.has(id) ? '' : ', must follow suit'));
+    if (!options.has(id)) card.classList.add('illegal');
+    card.addEventListener('click', () => playCard(0, id));
+    card.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); playCard(0, id); } });
+    hand.append(card);
+  }
+  const status = $('#status');
+  if (game.phase === 'handEnd') status.textContent = `Hand ${game.handNumber}: ${game.tricks[0]}–${game.tricks[1]} tricks. ${game.handPoints[0] ? 'Your team scores ' + game.handPoints[0] + '.' : game.handPoints[1] ? 'The opponents score ' + game.handPoints[1] + '.' : 'No points this hand.'} Dealer passes clockwise.`;
+  else if (game.phase === 'matchEnd') status.textContent = game.match[0] >= TARGET ? 'You and North win the match!' : 'West and East win the match.';
+  else if (game.phase === 'play' && game.turn === 0) status.textContent = game.trick.length ? 'Your turn. Follow suit if you can.' : 'Your lead. Choose a card.';
+  else if (game.phase === 'play') status.textContent = 'Bots are playing… Follow suit when it is your turn.';
+  else status.textContent = 'Start a match to play.';
+  $('#next-hand').hidden = game.phase !== 'handEnd';
+  $('#next-hand').textContent = 'Next hand';
+}
+$('#menu-button').textContent = 'Menu';
+if (!game) {
+  game = { match: [0,0], dealer: 0, handNumber: 0, phase: 'menu', hands: [[],[],[],[]], trump: 0, turn: 0, leader: 0, trick: [], tricks: [0,0], lastTrick: null, seed: 0 };
+}
+render();
+renderMenu();
