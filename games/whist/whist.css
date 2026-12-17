@@ -81,3 +81,10 @@
   .bid-controls { max-height:72px; }
   #table { min-height:205px; }
 }
+
+.home-menu:has(.rules-copy) { width:min(540px,88vw);max-height:70vh;overflow:auto; }
+.score-rules { display:grid;gap:4px;margin:6px 0 10px;font:12px/1.35 var(--sans); }
+.score-rules div { display:grid;grid-template-columns:minmax(125px,1fr) 1.3fr;gap:8px;border-bottom:1px solid #c9a24a33;padding:3px 0; }
+.score-rules b { color:var(--gold-3); }
+.score-rules span { color:#cfc6ad; }
+.rules-copy p { margin:5px 0; }
