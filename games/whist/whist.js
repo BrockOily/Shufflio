@@ -249,18 +249,17 @@ function render() {
   const visibleTrick = game.trick.length ? game.trick : (game.lastTrick?.cards || []);
   const trickWinner = currentWinner(visibleTrick);
   for (const played of visibleTrick) {
-      const p = played.player;
-      const cell = document.createElement('div');
-      cell.className = 'played';
-      cell.dataset.player = String(p);
-      if (trickWinner?.player === p) cell.classList.add('winning');
-      const label = document.createElement('span');
-      label.className = 'play-label';
-      label.textContent = playerName(p).split(' · ')[0];
-      const card = createCardElement(played.id);
-      card.classList.add('face-up');
-      cell.append(label, card);
-    }
+    const p = played.player;
+    const cell = document.createElement('div');
+    cell.className = 'played';
+    cell.dataset.player = String(p);
+    if (trickWinner?.player === p) cell.classList.add('winning');
+    const label = document.createElement('span');
+    label.className = 'play-label';
+    label.textContent = playerName(p).split(' · ')[0];
+    const card = createCardElement(played.id);
+    card.classList.add('face-up');
+    cell.append(label, card);
     trick.append(cell);
   }
   const hand = $('#hand');
