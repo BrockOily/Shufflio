@@ -482,19 +482,16 @@ function legalCards(player) {
   const following = hand.filter((id) => suitOf(id) === led);
   return following.length ? following : [...hand];
 }
+function trickStrength(play, led) {
+  const trump = game.contract?.trump;
+  if (trump !== null && trump !== undefined && play.suit === trump) return 200 + rank(play.id);
+  if (play.suit === led) return 100 + rank(play.id);
+  return 0;
+}
 function currentWinner(plays) {
   if (!plays?.length) return null;
-  if (game.contract?.trump == null) {
-    const lead = plays[0].suit;
-    return plays.reduce((best, p) => p.suit === best.suit && rank(p.id) > rank(best.id) ? p : best);
-  }
-  const lead = plays[0].suit;
-  return plays.reduce((best, p) => {
-    if (p.suit === game.contract.trump && best.suit !== game.contract.trump) return p;
-    if (p.suit === best.suit && rank(p.id) > rank(best.id)) return p;
-    if (best.suit !== game.contract.trump && p.suit === lead && best.suit !== lead) return p;
-    return best;
-  });
+  const led = plays[0].suit;
+  return plays.reduce((best, play) => trickStrength(play, led) > trickStrength(best, led) ? play : best);
 }
 function playCard(player, id) {
   if (game.phase !== 'play' || locked || game.turn !== player || !legalCards(player).includes(id)) return;
@@ -514,29 +511,48 @@ function scheduleBot() {
   if (game.phase !== 'play' || game.turn === 0 || game.trick.length >= 4) return;
   botTimer = setTimeout(() => playCard(game.turn, chooseBotCard(game.turn)), 650);
 }
+function botPrefersCurrentWinner(player, winner) {
+  const players = teamPlayers(game.contract);
+  if (game.contract.kind === 'misery' || game.contract.kind === 'openMisery') {
+    if (players.includes(player)) return winner !== player;
+    return !players.includes(winner);
+  }
+  return players.includes(player) === players.includes(winner);
+}
+function cardCost(id) {
+  const trumpPenalty = game.contract?.trump != null && suitOf(id) === game.contract.trump ? 4 : 0;
+  return rank(id) + trumpPenalty;
+}
+function lowestCostCard(cards) {
+  return [...cards].sort((a, b) => cardCost(a) - cardCost(b) || rank(a) - rank(b))[0];
+}
 function chooseBotCard(player) {
   const options = legalCards(player);
   const best = currentWinner(game.trick);
   const led = game.trick[0]?.suit;
-  const cheapest = (cards) => [...cards].sort((a,b) => rank(a)-rank(b))[0];
+  const declarers = teamPlayers(game.contract);
+  const isMiseryDeclarer = ['misery', 'openMisery'].includes(game.contract.kind) && declarers.includes(player);
+
   if (!best) {
-    const counts = [0,0,0,0]; game.hands[player].forEach((id) => counts[suitOf(id)]++);
-    const suit = SUIT_ORDER.sort((a,b) => counts[b]-counts[a])[0];
-    return [...options.filter((id) => suitOf(id) === suit)].sort((a,b) => rank(b)-rank(a))[0];
+    if (isMiseryDeclarer) return lowestCostCard(options);
+    const counts = [0, 0, 0, 0];
+    game.hands[player].forEach((id) => counts[suitOf(id)]++);
+    const suit = [...SUIT_ORDER].sort((a, b) => counts[b] - counts[a])[0];
+    const leads = options.filter((id) => suitOf(id) === suit);
+    return [...leads].sort((a, b) => rank(b) - rank(a))[0];
   }
-  const contractPlayers = teamPlayers(game.contract);
-  if (contractPlayers.includes(best.player) && contractPlayers.includes(player)) {
-    const canBeat = options.filter((id) => cardBeats(id, best, led));
-    return cheapest(options.filter((id) => !canBeat.includes(id)).length ? options.filter((id) => !canBeat.includes(id)) : options);
+
+  const safe = options.filter((id) => !cardBeats(id, best, led));
+  if (botPrefersCurrentWinner(player, best.player)) {
+    // Keep the current winner when it helps our side; spend the lowest card that does not overtake.
+    return safe.length ? lowestCostCard(safe) : lowestCostCard(options);
   }
-  const winning = options.filter((id) => cardBeats(id, best, led));
-  return winning.length ? cheapest(winning) : cheapest(options);
+  const winners = options.filter((id) => cardBeats(id, best, led));
+  // When the trick needs to change sides, use the cheapest card that can take it.
+  return winners.length ? lowestCostCard(winners) : lowestCostCard(options);
 }
 function cardBeats(id, best, led) {
-  const suit = suitOf(id), bestSuit = best.suit;
-  if (game.contract.trump != null && suit === game.contract.trump && bestSuit !== game.contract.trump) return true;
-  if (suit === bestSuit && rank(id) > rank(best.id)) return true;
-  return bestSuit !== game.contract.trump && suit === led && bestSuit !== led && rank(id) > rank(best.id);
+  return trickStrength({ id, suit: suitOf(id) }, led) > trickStrength(best, led);
 }
 function resolveTrick() {
   const winner = currentWinner(game.trick);
@@ -690,18 +706,97 @@ function button(label, kind, value) {
   const b=document.createElement('button'); b.textContent=label; b.dataset.auction='bid'; b.dataset.kind=kind;
   b.dataset.player='0'; b.dataset.suit=String(value ?? 0); return b;
 }
+function seatRole(player) {
+  const c = game.contract;
+  if (!c) return '';
+  const players = teamPlayers(c);
+  if (['misery', 'openMisery'].includes(c.kind)) return players.includes(player) ? (c.kind === 'openMisery' ? 'Open Misery' : 'Misery') : 'Defence';
+  if (['troel', 'troela'].includes(c.kind) && !game.troelRevealed) {
+    if (player === 0 && players.includes(0)) return 'Your team';
+    return player === c.bidder ? 'Troel caller' : '';
+  }
+  const mySide = players.includes(0) ? players : [0, 1, 2, 3].filter((p) => !players.includes(p));
+  return mySide.includes(player) ? 'Your team' : 'Opponents';
+}
+function addTeamSummary(zone, label, members, count, detail, tone) {
+  const card = document.createElement('div'); card.className = 'team-summary-card'; card.dataset.tone = tone;
+  const heading = document.createElement('span'); heading.className = 'team-summary-label'; heading.textContent = label;
+  const names = document.createElement('strong'); names.className = 'team-summary-members'; names.textContent = members;
+  const total = document.createElement('b'); total.className = 'team-summary-total'; total.textContent = count;
+  const note = document.createElement('small'); note.className = 'team-summary-detail'; note.textContent = detail;
+  card.append(heading, names, total, note); zone.append(card);
+}
+function renderTeamScore() {
+  const zone = $('#team-score');
+  zone.replaceChildren();
+  const c = game.contract;
+  if (!c) {
+    const status = document.createElement('div'); status.className = 'team-summary-empty';
+    status.textContent = game.auction?.highest?.kind === 'ask'
+      ? `${playerName(game.auction.highest.bidder).split(' · ')[0]} is asking for a partner.`
+      : 'Teams and trick totals appear after bidding.';
+    zone.append(status); return;
+  }
+  const all = [0, 1, 2, 3];
+  const players = teamPlayers(c);
+  const names = (list) => list.map((p) => playerName(p).split(' · ')[0]).join(' + ') || '—';
+  const total = (list) => list.reduce((sum, p) => sum + game.tricks[p], 0);
+  if (['misery', 'openMisery'].includes(c.kind)) {
+    const declarerStats = players.map((p) => `${playerName(p).split(' · ')[0]} · ${game.tricks[p]} tricks`).join(' · ');
+    const defenders = all.filter((p) => !players.includes(p));
+    if (players.includes(0)) {
+      addTeamSummary(zone, 'Your Misery', 'You', `${game.tricks[0]}`, 'Goal: take no tricks', 'you');
+      addTeamSummary(zone, 'Other declarations', declarerStats, `${total(players)}`, 'Tricks taken by all Misery players', 'contract');
+    } else {
+      addTeamSummary(zone, 'Your team · defence', names(defenders), `${total(defenders)}`, 'Tricks won against Misery', 'you');
+      addTeamSummary(zone, c.kind === 'openMisery' ? 'Open Misery' : 'Misery', declarerStats, `${total(players)}`, 'Each declarer must take no tricks', 'contract');
+    }
+    return;
+  }
+  const hiddenTroel = ['troel', 'troela'].includes(c.kind) && !game.troelRevealed;
+  if (hiddenTroel) {
+    const yourMembers = players.includes(0) ? 'You + partner' : 'You + teammate';
+    const mySide = players.includes(0) ? players : all.filter((p) => !players.includes(p));
+    addTeamSummary(zone, 'Your team', yourMembers, `${total(mySide)}`, `${total(mySide)} tricks won`, 'you');
+    addTeamSummary(zone, 'Contract', contractLabel(c), `${total(players)} / ${c.target}`, 'Partner shown on the called card', 'contract');
+    return;
+  }
+  const otherSide = all.filter((p) => !players.includes(p));
+  const mySide = players.includes(0) ? players : otherSide;
+  const opposition = all.filter((p) => !mySide.includes(p));
+  addTeamSummary(zone, 'Your team', names(mySide), `${total(mySide)}`, 'tricks won', 'you');
+  addTeamSummary(zone, 'Contract', contractLabel(c), `${total(players)} / ${c.target}`, 'tricks toward the target', 'contract');
+  addTeamSummary(zone, 'Opponents', names(opposition), `${total(opposition)}`, 'tricks won', 'other');
+}
 function render() {
   $('#score').innerHTML = game.scores.map((value,p)=>`<span><strong>${playerName(p)}</strong> ${value>0?'+':''}${value}</span>`).join('<span class="score-separator">·</span>');
   renderTrump();
+  renderTeamScore();
   for (let p=0;p<4;p++) {
     const seat=$(`#seat-${p}`);
     const count=game.hands[p]?.length ?? 0;
-    const turn=(game.phase==='play' && game.turn===p) || (game.phase==='bidding' && game.auction.turn===p);
+    const turns=(game.phase==='play' && game.turn===p) || (game.phase==='bidding' && game.auction.turn===p);
     const dealer=game.dealer===p;
-    const team=game.contract && !(['troel','troela'].includes(game.contract.kind) && !game.troelRevealed) && teamPlayers(game.contract).includes(p) ? ' · Contract' : '';
+    const role=seatRole(p);
     seat.replaceChildren();
+    seat.dataset.side=role==='Your team' || role==='Your Misery' || role==='Your team · defence' ? 'you' : role==='Opponents' || role==='Defence' || role==='Misery' || role==='Open Misery' ? 'other' : 'neutral';
     const label=document.createElement('strong'); label.textContent=playerName(p); seat.append(label);
-    const badges=document.createElement('div'); badges.className='team'; badges.textContent=`${dealer?'Dealer · ':''}${turn?'To act':''}${team} · ${count} cards`; seat.append(badges);
+    const badges=document.createElement('div'); badges.className='team';
+    if(dealer){const mark=document.createElement('span');mark.className='dealer-mark';mark.textContent='Dealer';badges.append(mark);}
+    if(turns){const mark=document.createElement('span');mark.className='turn-mark';mark.textContent='To act';badges.append(mark);}
+    if(role){const mark=document.createElement('span');mark.className='role-pill';mark.textContent=role;badges.append(mark);}
+    const cards=document.createElement('span');cards.className='card-count';cards.textContent=`${count} cards`;badges.append(cards);
+    seat.append(badges);
+    const trickCount=game.tricks[p]||0;
+    const captures=document.createElement('div');captures.className='capture-display';captures.setAttribute('aria-label',`${playerName(p)} has won ${trickCount} tricks`);
+    const captureCount=document.createElement('span');captureCount.className='capture-count';captureCount.textContent=`${trickCount} ${trickCount===1?'trick':'tricks'}`;captures.append(captureCount);
+    const piles=document.createElement('div');piles.className='capture-piles';
+    for(let n=0;n<trickCount;n++){
+      const pile=document.createElement('span');pile.className='trick-pile';pile.setAttribute('aria-label',`Captured trick ${n+1}`);
+      for(let layer=0;layer<4;layer++){const cardBack=document.createElement('i');cardBack.className='stack-card';cardBack.dataset.layer=String(layer);pile.append(cardBack);}
+      piles.append(pile);
+    }
+    captures.append(piles);seat.append(captures);
     if (p!==0) {
       const backs=document.createElement('div'); backs.className='backs';
       const expose=game.contract?.kind==='openMisery' && teamPlayers(game.contract).includes(p) && (game.tricks.reduce((a,b)=>a+b,0)>0 || game.lastTrick);
