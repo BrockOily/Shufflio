@@ -745,8 +745,9 @@ function renderTeamScore() {
     const declarerStats = players.map((p) => `${playerName(p).split(' · ')[0]} · ${game.tricks[p]} tricks`).join(' · ');
     const defenders = all.filter((p) => !players.includes(p));
     if (players.includes(0)) {
+      const others = all.filter((p) => p !== 0);
       addTeamSummary(zone, 'Your Misery', 'You', `${game.tricks[0]}`, 'Goal: take no tricks', 'you');
-      addTeamSummary(zone, 'Other declarations', declarerStats, `${total(players)}`, 'Tricks taken by all Misery players', 'contract');
+      addTeamSummary(zone, 'Other players', names(others), `${total(others)}`, 'tricks won by the other players', 'contract');
     } else {
       addTeamSummary(zone, 'Your team · defence', names(defenders), `${total(defenders)}`, 'Tricks won against Misery', 'you');
       addTeamSummary(zone, c.kind === 'openMisery' ? 'Open Misery' : 'Misery', declarerStats, `${total(players)}`, 'Each declarer must take no tricks', 'contract');
