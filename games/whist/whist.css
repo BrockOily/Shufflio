@@ -56,3 +56,28 @@
 .revealed-card .card { position:relative; left:auto; top:auto; width:64px; height:90px; font-size:17px; --card-w:64px; --card-h:90px; }
 .partner-picked { margin:6px 0; color:#cfc6ad; line-height:1.45; }
 .home-menu [data-action="partner"] { padding:9px; }
+
+/* Belgian Wiezen deal reveal and clockwise bidding panel. */
+#turn-panel { position:relative;z-index:2;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 18px;width:min(920px,100%);margin:0 auto 6px;padding:4px 8px;text-align:center; }
+#trump-reveal { display:flex;align-items:center;gap:8px;color:var(--gold-3);font:600 13px var(--sans); }
+#trump-reveal .card { position:relative;left:auto;top:auto;width:36px;height:51px;font-size:10px;--card-w:36px;--card-h:51px; }
+.status { margin:2px 0;min-height:18px; }
+#auction { flex:1 1 100%;min-height:0;color:#cfc6ad; }
+#auction p { margin:3px 0 6px; }
+#auction button { margin:3px;padding:6px 9px; }
+.bid-controls { display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:3px;max-height:88px;overflow:auto; }
+.bid-history { display:block;color:#9d957d;max-width:95vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px; }
+#next-hand[hidden] { display:none; }
+.played[data-player="0"] { left:50%;bottom:0;transform:translateX(-50%); }
+.played[data-player="2"] { left:50%;top:0;transform:translateX(-50%); }
+.played[data-player="1"] { left:0;top:50%;transform:translateY(-50%); }
+.played[data-player="3"] { right:0;top:50%;transform:translateY(-50%); }
+.played.winning .card { filter:drop-shadow(0 0 9px var(--gold-3)); }
+.seat .backs { display:flex;justify-content:center;flex-wrap:wrap;max-width:170px;margin:4px auto; }
+.seat .mini-open { position:relative;flex:0 0 19px;width:19px;height:27px;font-size:7px;--card-w:19px;--card-h:27px;margin:0 -4px 2px 0; }
+@media(max-width:560px) {
+  #turn-panel { gap:3px 10px;margin-bottom:2px; }
+  #auction button { font-size:11px;padding:5px 6px; }
+  .bid-controls { max-height:72px; }
+  #table { min-height:205px; }
+}
