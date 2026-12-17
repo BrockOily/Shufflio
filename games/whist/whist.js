@@ -28,6 +28,15 @@ function readSave() {
       const lead = saved.contract?.leadCard;
       saved.troelRevealed = Number.isInteger(lead) && !saved.hands[saved.contract.partner]?.includes(lead);
     }
+    if (saved.phase === 'announce' && saved.auction) {
+      saved.phase = 'bidding';
+      saved.auction.turn = (saved.dealer + 1) % 4;
+      saved.auction.highest = saved.troelCall ? { ...saved.troelCall } : null;
+      saved.auction.history ||= [];
+      saved.auction.history.push(saved.troelCall
+        ? playerName(saved.troelCall.bidder) + ' announces ' + (saved.troelCall.kind === 'troela' ? 'Troela' : 'Troel') + '.'
+        : 'No Troel was announced.');
+    }
     return saved;
   } catch { return null; }
 }
@@ -85,10 +94,15 @@ function dealHand() {
   game.handPoints = null;
   game.troelCall = findTroel();
   game.auction = { turn: (game.dealer + 1) % 4, folded: [false, false, false, false], lastLevel: [-1, -1, -1, -1], highest: null, history: [] };
-  game.phase = 'announce';
+  game.auction.highest = game.troelCall ? { ...game.troelCall } : null;
+  game.auction.history.push(game.troelCall
+    ? playerName(game.troelCall.bidder) + ' announces ' + (game.troelCall.kind === 'troela' ? 'Troela' : 'Troel') + '.'
+    : 'No Troel was announced.');
+  game.phase = 'bidding';
   locked = false;
   persist();
   render();
+  runAuction();
 }
 function findTroel() {
   const aceCounts = game.hands.map((hand) => hand.filter((id) => rankOf(id) === 0).length);
