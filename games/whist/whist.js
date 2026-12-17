@@ -6,7 +6,7 @@ import { startBackground } from '../../shared/fx/background.js';
 const SAVE_KEY = 'shufflio.wiezen.v2';
 const $ = (selector) => document.querySelector(selector);
 const PLAYER_NAMES = ['You · South', 'West · Bot', 'North · Bot', 'East · Bot'];
-const CONTRACT_LEVEL = { ask: 1, solo5: 2, misery: 3, abondance9: 4, abondance10: 5, abondance11: 6, abondance12: 7, troel: 8, troela: 8, openMisery: 9, solo: 10, soloSlim: 11 };
+const CONTRACT_LEVEL = { ask: 1, solo5: 2, abondance9: 3, abondance10: 4, misery: 5, abondance11: 6, abondance12: 7, troel: 8, troela: 8, openMisery: 9, solo: 10, soloSlim: 11 };
 const SUIT_ORDER = [0, 1, 2, 3];
 let game = readSave();
 let botTimer = null;
@@ -194,13 +194,13 @@ function getActions(player) {
   if (highest?.kind === 'ask' && highest.partner == null && highest.bidder !== player) {
     actions.push({ kind: 'join', label: `Join ${playerName(highest.bidder)} (8 together)`, level: highest.level });
   }
-  if (highest?.kind === 'misery' && currentLevel === 3 && !highest.players.includes(player) && lastLevel[player] < 3) {
+  if (highest?.kind === 'misery' && currentLevel === 5 && !highest.players.includes(player) && lastLevel[player] < 3) {
     actions.push({ kind: 'joinMisery', label: 'Join Misery', level: 3 });
   }
   if (highest?.kind === 'openMisery' && currentLevel === 9 && !highest.players.includes(player) && lastLevel[player] < 9) {
     actions.push({ kind: 'joinOpenMisery', label: 'Join Open Misery', level: 9 });
   }
-  if (currentLevel < 3 && lastLevel[player] < 3) actions.push({ kind: 'misery', label: 'Misery (take no tricks)', level: 3 });
+  if (currentLevel < 5 && lastLevel[player] < 5) actions.push({ kind: 'misery', label: 'Misery (take no tricks)', level: 5 });
   if (currentLevel < 8) for (const [level, target] of [[4,9],[5,10],[6,11],[7,12]]) {
     if (level > lastLevel[player]) for (const suit of SUIT_ORDER) add(`abondance${target}`, `Abondance ${target} ${SUITS[suit]}`, level, suit);
   }
@@ -610,7 +610,6 @@ function describeHandScore() {
   return delta.map((n,p)=>n?`${playerName(p)} ${n>0?'+':''}${n}`:'').filter(Boolean).join(' · ') || 'No points.';
 }
 $('#menu-button').textContent='Menu';
-$('#menu-button').addEventListener('click',()=>$('#home').hidden?showMenu():hideMenu());
 if (!game) game=makeEmptyMatch();
 render();
 renderMenu();
